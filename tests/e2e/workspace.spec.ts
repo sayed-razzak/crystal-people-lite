@@ -8,6 +8,56 @@ async function signOut(page: Page) {
   await expect(page).toHaveURL(/\/login/);
 }
 
+test("overview cards show the employee lists behind their counts", async ({ page }) => {
+  const month = currentMonth().slice(0, 7);
+  for (const [label, status, count] of [
+    ["Total employees", "active", 20],
+    ["Reviews completed", "completed", 15],
+    ["Pending reviews", "pending", 5],
+  ] as const) {
+    await page.goto(`/sample/dashboard?month=${month}`);
+    const card = page.getByRole("link", { name: new RegExp(`^${label}`) });
+    await expect(card.locator(".metric-value")).toHaveText(String(count));
+    await card.click();
+    await expect(page).toHaveURL(`/sample/employees?month=${month}&status=${status}`);
+    await expect(page.getByLabel("Review status")).toHaveValue(status);
+    await expect(page.getByText(`${count} of 20 employees`)).toBeVisible();
+    if (status === "completed") await expect(page.getByRole("link", { name: "View review", exact: true })).toHaveCount(count);
+    if (status === "pending") await expect(page.getByRole("link", { name: "Start review", exact: true })).toHaveCount(count);
+  }
+});
+
+test("manager can ask Copilot from the dashboard at a mobile width", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.goto("/login");
+  await expect(page.getByRole("img", { name: "Crystal", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Explore as Manager" }).click();
+  const month = shiftMonth(currentMonth(), -1);
+  await page.getByLabel("Review month").selectOption(month);
+  const overview = `/manager/dashboard?month=${month.slice(0, 7)}`;
+  await expect(page).toHaveURL(overview);
+  const launcher = page.getByRole("button", { name: "Ask Copilot" });
+  await launcher.click();
+  const dialog = page.getByRole("dialog", { name: "Crystal AI Copilot" });
+  await expect(dialog.getByText(monthLabel(month))).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Send" })).toBeInViewport();
+  await page.route("**/api/ai", (route) => route.fulfill({ json: {
+    success: true, data: { answer: "20 of 20 reviews are complete.", source: "/manager/analytics" },
+  } }), { times: 1 });
+  const request = page.waitForRequest((r) => r.url().endsWith("/api/ai"));
+  const question = "How many reviews are complete?";
+  await dialog.getByRole("textbox", { name: "Ask Copilot" }).fill(question);
+  await dialog.getByRole("button", { name: "Send" }).click();
+  expect((await request).postDataJSON()).toEqual({ feature: "copilot", question, month });
+  await expect(dialog.getByText("20 of 20 reviews are complete.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(launcher).toBeFocused();
+  await expect(page).toHaveURL(overview);
+  await launcher.click();
+  await expect(dialog.getByText("20 of 20 reviews are complete.")).toBeVisible();
+});
+
 test("manager submits and edits a review that the employee can read after refresh", async ({ page }) => {
   const month = currentMonth();
   const { employees } = makeSampleData(month);
@@ -18,6 +68,7 @@ test("manager submits and edits a review that the employee can read after refres
   await expect(page.getByRole("alert").filter({ hasText: "Check your email and password" })).toBeVisible();
   await page.getByRole("button", { name: "Explore as Manager" }).click();
   await expect(page.getByRole("heading", { name: "Team overview" })).toBeVisible();
+  await expect(page.locator(".activity-card").getByRole("list")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Reviews completed" }).locator("..").locator("..")).toContainText("15");
   await page.getByRole("link", { name: "Start review for Maya Patel" }).click();
   await expect(page.getByRole("heading", { name: "Performance ratings" })).toBeVisible();
@@ -70,6 +121,7 @@ test("manager submits and edits a review that the employee can read after refres
   await signOut(page);
   await page.getByRole("button", { name: "Explore as Employee" }).click();
   await expect(page.getByRole("heading", { name: "Your performance, Maya" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ask Copilot" })).toHaveCount(0);
   await expect(page.getByText(edited, { exact: true })).toBeVisible();
   await page.goto("/manager/employees/CP-002");
   await expect(page).toHaveURL(/\/employee\/dashboard/);

@@ -99,7 +99,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (path === "/rest/v1/employees") rows = filter((manager ? employees : [demoEmployee]).map((employee) => ({
     ...employee, profiles: { full_name: employee.full_name }, departments: { name: employee.department },
   })), url);
-  if (path === "/rest/v1/review_audit_logs" && manager) rows = filter(audit, url);
+  if (path === "/rest/v1/review_audit_logs" && manager) {
+    rows = filter(audit.flatMap((event) => {
+      const review = reviews.find(({ id }) => id === event.review_id);
+      return review && allow(review) ? [{ ...event, review }] : [];
+    }), url);
+  }
   if (path === "/rest/v1/monthly_reviews") {
     if (method === "POST") {
       if (!manager) return send(res, 403, { code: "42501" });

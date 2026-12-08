@@ -42,16 +42,11 @@ export async function reportReviews(db: Database, month: string) {
 }
 
 export async function recentActivity(db: Database) {
-  const { data, error } = await db.from("review_audit_logs").select("review_id,action,created_at").order("created_at", { ascending: false }).limit(6);
+  const { data, error } = await db.from("review_audit_logs")
+    .select(`review_id,action,created_at,review:monthly_reviews!inner(${scoreColumns})`)
+    .order("created_at", { ascending: false }).limit(6);
   if (error) throw new AppError(503, "ACTIVITY_UNAVAILABLE", "Could not load review activity.");
-  const activity = data as unknown as ReviewActivity[];
-  if (activity.length === 0) return [];
-  const { data: reviews, error: reviewsError } = await db.from("monthly_reviews").select(scoreColumns).in("id", activity.map((item) => item.review_id));
-  if (reviewsError) throw new AppError(503, "ACTIVITY_UNAVAILABLE", "Could not load review activity.");
-  return activity.flatMap((event) => {
-    const review = (reviews as unknown as ReviewScore[]).find((item) => item.id === event.review_id);
-    return review ? [{ ...event, review }] : [];
-  });
+  return data as unknown as (ReviewActivity & { review: ReviewScore })[];
 }
 
 export function assertReviewMonth(month: string) {

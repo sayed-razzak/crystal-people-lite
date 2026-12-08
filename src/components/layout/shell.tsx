@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { ArrowLeftRight, ChartNoAxesCombined, ChevronDown, ClipboardCheck, Clock3, FlaskConical, House, LayoutDashboard, LogIn, LogOut, Menu, Sparkles, UsersRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Avatar, Brand } from "@/components/ui/common";
+import { Avatar, Brand, CrystalLogo } from "@/components/ui/common";
 import { initials, type Profile } from "@/lib/domain";
 
 const managerNav = [
@@ -83,6 +83,7 @@ export function Shell({ profile, sample = false, children }: { profile: Profile;
             </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>
+        <CrystalLogo size={36} className="mobile-mark" />
         <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{section}</strong></div>
       </div>
       <div className="topbar-actions">

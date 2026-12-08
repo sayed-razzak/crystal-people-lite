@@ -6,17 +6,19 @@ import { MonthSelect } from "@/components/layout/filters";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Empty, Metric, PageHeading } from "@/components/ui/common";
 import { OverviewChart } from "@/components/ui/overview-chart";
+import { Copilot } from "./copilot";
 
 export function reviewUrl(base: string, employee: string, month: string) {
   return `${base}/reviews?employee=${employee}&month=${month.slice(0, 7)}`;
 }
 
-export function Dashboard({ base, profile, employees, reviews, activity, month, latest }: {
-  base: string; profile: Profile; employees: Employee[]; reviews: ReviewScore[]; month: string; latest: string;
+export function Dashboard({ base, profile, employees, reviews, activity, month, latest, sample }: {
+  base: string; profile: Profile; employees: Employee[]; reviews: ReviewScore[]; month: string; latest: string; sample: boolean;
   activity: (ReviewActivity & { review: ReviewScore })[];
 }) {
   const stats = monthStats(employees, reviews, month);
   const monthName = monthLabel(month);
+  const directory = `${base}/employees?month=${month.slice(0, 7)}`;
   return <>
     <PageHeading title="Team overview" description={`${profile.full_name.split(" ")[0]}, here’s your team’s review progress for ${monthName}.`}>
       <MonthSelect value={month} latest={latest} />
@@ -34,9 +36,9 @@ export function Dashboard({ base, profile, employees, reviews, activity, month, 
       </div>
     </section>
     <div className="metrics-grid">
-      <Metric icon={UsersRound} tone="blue" label="Total employees" value={stats.total}>Active team members</Metric>
-      <Metric icon={ClipboardCheck} tone="green" label="Reviews completed" value={stats.completed.length}><span className="metric-positive">{stats.percent}%</span> of this month’s reviews</Metric>
-      <Metric icon={Clock3} tone="amber" label="Pending reviews" value={stats.pending.length}>Awaiting submission</Metric>
+      <Metric icon={UsersRound} tone="blue" label="Total employees" value={stats.total} href={directory + "&status=active"}>Active team members</Metric>
+      <Metric icon={ClipboardCheck} tone="green" label="Reviews completed" value={stats.completed.length} href={directory + "&status=completed"}><span className="metric-positive">{stats.percent}%</span> of this month’s reviews</Metric>
+      <Metric icon={Clock3} tone="amber" label="Pending reviews" value={stats.pending.length} href={directory + "&status=pending"}>Awaiting submission</Metric>
       <Metric icon={Target} tone="purple" label="Avg. performance" value={<>{stats.average?.toFixed(2) ?? "—"}{stats.average != null && <small> / 5</small>}</>}>
         Based on {stats.completed.length} completed {stats.completed.length === 1 ? "review" : "reviews"}
       </Metric>
@@ -53,7 +55,7 @@ export function Dashboard({ base, profile, employees, reviews, activity, month, 
             <Avatar name={employee.full_name} tone={index + 1} /><div className="person-name"><strong>{employee.full_name}</strong><span>{employee.department}</span></div>
             <Link prefetch={false} className="row-action" href={reviewUrl(base, employee.id, month)} aria-label={`Start review for ${employee.full_name}`}>Start review <ChevronRight size={14} /></Link>
           </li>)}</ul>
-          <Link className="panel-link" href={`${base}/employees?status=pending&month=${month.slice(0, 7)}`}>View all pending reviews <ArrowRight size={15} /></Link>
+          <Link className="panel-link" href={directory + "&status=pending"} prefetch={false}>View all pending reviews <ArrowRight size={15} /></Link>
         </> : <Empty title="You’re all caught up">There are no pending reviews for {monthName}.</Empty>}
       </section>
     </div>
@@ -67,5 +69,6 @@ export function Dashboard({ base, profile, employees, reviews, activity, month, 
         </li>;
       })}</ul> : <Empty title="No review activity yet">Submitted reviews will appear here.</Empty>}
     </section>
+    {!sample && <Copilot key={month} {...{ month, latest, sample }} floating />}
   </>;
 }

@@ -1,12 +1,16 @@
 import type { ReactNode } from "react";
-import { ClipboardList, type LucideIcon } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { ArrowRight, ClipboardList, type LucideIcon } from "lucide-react";
 import { initials } from "@/lib/domain";
+
+export function CrystalLogo({ size, className }: { size: number; className?: string }) {
+  return <Image src="/crystal-logo.webp" alt="Crystal" width={size} height={size} className={className} unoptimized />;
+}
 
 export function Brand() {
   return <div className="brand">
-    {/* Local, fixed-size mark avoids the overhead of a raster image request. */}
-    {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img src="/crystal.svg" width="38" height="38" alt="" />
+    <CrystalLogo size={54} />
     <div><strong>Crystal People</strong><span>Performance workspace</span></div>
   </div>;
 }
@@ -19,14 +23,15 @@ export function Badge({ children, tone = "neutral" }: { children: ReactNode; ton
   return <span className={`badge badge-${tone}`}>{children}</span>;
 }
 
-export function Metric({ icon: Icon, tone, label, value, children }: {
-  icon: LucideIcon; tone: string; label: string; value: ReactNode; children: ReactNode;
+export function Metric({ icon: Icon, tone, label, value, href, children }: {
+  icon: LucideIcon; tone: string; label: string; value: ReactNode; href?: string; children: ReactNode;
 }) {
-  return <article className="card metric">
+  const content = <>
     <div className="metric-label"><span className={`metric-icon tone-${tone}`}><Icon size={18} /></span><h2>{label}</h2></div>
-    <div className="metric-value">{value}</div>
+    <div className="metric-value">{value}{href && <ArrowRight size={17} aria-hidden="true" />}</div>
     <p>{children}</p>
-  </article>;
+  </>;
+  return href ? <Link className="card metric metric-link" href={href} prefetch={false}>{content}</Link> : <article className="card metric">{content}</article>;
 }
 
 export function Empty({ title, children }: { title: string; children: ReactNode }) {

@@ -2,14 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowRight, BriefcaseBusiness, Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
 import { feedbackMessage, requestJson } from "@/lib/client-api";
 import type { Role } from "@/lib/domain";
 import { Button } from "@/components/ui/button";
 
 export function LoginForm({ configured, expired }: { configured: boolean; expired: boolean }) {
-  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState<"password" | Role | "">("");
   const [error, setError] = useState("");
@@ -18,8 +16,7 @@ export function LoginForm({ configured, expired }: { configured: boolean; expire
     setError(""); setPending(action);
     try {
       const { href } = await requestJson<{ href: string }>("/api/auth", input);
-      router.replace(href);
-      router.refresh();
+      window.location.replace(href);
     }
     catch (issue) { setError(feedbackMessage(issue)); setPending(""); }
   }

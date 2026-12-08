@@ -26,7 +26,8 @@ export function Directory({ base, employees, reviews, month, latest, initialStat
   const visible = employees.filter((employee) => {
     const matchesSearch = `${employee.full_name} ${employee.employee_code}`.toLowerCase().includes(search.trim().toLowerCase());
     const employeeStatus = !employee.is_active ? "inactive" : current.has(employee.id) ? "completed" : "pending";
-    return matchesSearch && (!department || employee.department === department) && (!status || status === employeeStatus);
+    const matchesStatus = status === "active" ? employee.is_active : !status || status === employeeStatus;
+    return matchesSearch && (!department || employee.department === department) && matchesStatus;
   }).sort((a, b) => a.full_name.localeCompare(b.full_name) * (ascending ? 1 : -1));
 
   function cells(employee: Employee) {
@@ -47,7 +48,7 @@ export function Directory({ base, employees, reviews, month, latest, initialStat
       <div className="filter-bar">
         <label className="search-field"><Search size={17} /><span className="sr-only">Search employees</span><input placeholder="Search by name or employee ID" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         <label className="select-shell filter"><Filter size={15} /><span className="sr-only">Department</span><select value={department} onChange={(event) => setDepartment(event.target.value)}><option value="">All departments</option>{departments.map((item) => <option key={item}>{item}</option>)}</select></label>
-        <label className="select-shell filter"><span className="sr-only">Review status</span><select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option><option value="completed">Completed</option><option value="pending">Pending</option><option value="inactive">Inactive</option></select></label>
+        <label className="select-shell filter"><span className="sr-only">Review status</span><select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option><option value="active">Active employees</option><option value="completed">Completed</option><option value="pending">Pending</option><option value="inactive">Inactive</option></select></label>
         <Button variant="outline" size="icon" aria-label={ascending ? "Sort by name descending" : "Sort by name ascending"} onClick={() => setAscending(!ascending)}><ArrowDownAZ size={17} className={ascending ? "" : "reverse-icon"} /></Button>
         {(search || department || status || !ascending) && <Button variant="ghost" onClick={() => { setSearch(""); setDepartment(""); setStatus(""); setAscending(true); }}><X size={15} /> Clear filters</Button>}
       </div>

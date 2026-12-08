@@ -1,12 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Send, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRight, Send, Sparkles, Trash2, X } from "lucide-react";
+import { Dialog } from "radix-ui";
 import { PageHeading } from "@/components/ui/common";
 import { Button } from "@/components/ui/button";
 import { MonthSelect } from "@/components/layout/filters";
 import { feedbackMessage, requestJson } from "@/lib/client-api";
+import { monthLabel } from "@/lib/domain";
 import type { CopilotResult } from "@/lib/ai/schemas";
 
 const questions = [
@@ -16,12 +18,27 @@ const questions = [
   "Show the recorded review history for CP-001.",
 ];
 
-export function Copilot({ month, latest, sample }: { month: string; latest: string; sample: boolean }) {
+export function Copilot({ month, latest, sample, floating = false }: { month: string; latest: string; sample: boolean; floating?: boolean }) {
   const [turns, setTurns] = useState<{ question: string; result?: CopilotResult; error?: string }[]>([]);
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const abort = useRef<AbortController>(null);
+  const log = useRef<HTMLDivElement>(null);
   const base = sample ? "/sample" : "/manager";
+
+  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => {
+    if (floating && open && turns.length && log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [floating, open, turns]);
+
+  function clear() {
+    abort.current?.abort();
+    abort.current = null;
+    setBusy(false);
+    setTurns([]);
+  }
+
   async function send(text: string) {
     const prompt = text.trim();
     if (!prompt || busy || sample) return;
@@ -39,15 +56,10 @@ export function Copilot({ month, latest, sample }: { month: string; latest: stri
       if (abort.current === controller) { abort.current = null; setBusy(false); }
     }
   }
-  return <>
-    <PageHeading title="Crystal AI Copilot" description="Ask about review progress, department scores, or recorded performance history.">
-      <MonthSelect value={month} latest={latest} />
-      {!sample && turns.length > 0 && <Button variant="outline" onClick={() => { abort.current?.abort(); abort.current = null; setBusy(false); setTurns([]); }}><Trash2 size={16} /> Clear conversation</Button>}
-    </PageHeading>
-    <section className="card copilot">
-      <div className="chat-log" aria-live="polite">
+  const chat = <section className={floating ? "copilot" : "card copilot"}>
+      <div ref={log} className="chat-log" aria-live="polite">
         {!turns.length && <div className="chat-welcome"><span className="metric-icon tone-purple"><Sparkles size={25} /></span><h2>What would you like to know?</h2>
-          <p>{sample ? "Sign in to a configured workspace to ask Copilot about authorized review records." : "Copilot uses your team’s recorded reviews. Select a month or try one of these questions."}</p>
+          <p>{sample ? "Sign in to a configured workspace to ask Copilot about authorized review records." : floating ? "Ask about your team’s recorded reviews." : "Copilot uses your team’s recorded reviews. Select a month or try one of these questions."}</p>
           {sample ? <div className="inline-actions"><Button asChild><Link href="/login">Sign in <ArrowRight size={16} /></Link></Button><Button asChild variant="outline"><Link href="/sample/analytics">View sample reports</Link></Button></div>
             : <div className="chat-prompts">{questions.map((item) => <Button key={item} variant="outline" onClick={() => void send(item)}>{item} <ArrowRight size={15} /></Button>)}</div>}
         </div>}
@@ -64,6 +76,33 @@ export function Copilot({ month, latest, sample }: { month: string; latest: stri
         <label className="field"><span className="sr-only">Ask Copilot</span><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask a question about reviews…" maxLength={500} /></label>
         <Button type="submit" disabled={busy || !question.trim()}><Send size={17} /> Send</Button>
       </form>}
-    </section>
+    </section>;
+
+  const clearButton = !sample && turns.length > 0 && <Button variant="outline" size={floating ? "icon" : "default"}
+    aria-label="Clear conversation" title={floating ? "Clear conversation" : undefined} onClick={clear}>
+    <Trash2 size={16} />{!floating && "Clear conversation"}
+  </Button>;
+
+  if (floating) return <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Trigger asChild><Button className="copilot-launcher"><Sparkles size={19} /> Ask Copilot</Button></Dialog.Trigger>
+    <Dialog.Portal>
+      <Dialog.Overlay className="drawer-overlay" />
+      <Dialog.Content className="copilot-dialog">
+        <header className="copilot-dialog-header">
+          <div><Dialog.Title>Crystal AI Copilot</Dialog.Title><Dialog.Description>{monthLabel(month)}</Dialog.Description></div>
+          {clearButton}
+          <Dialog.Close asChild><Button variant="ghost" size="icon" aria-label="Close Copilot" title="Close Copilot"><X size={20} /></Button></Dialog.Close>
+        </header>
+        {chat}
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>;
+
+  return <>
+    <PageHeading title="Crystal AI Copilot" description="Ask about review progress, department scores, or recorded performance history.">
+      <MonthSelect value={month} latest={latest} />
+      {clearButton}
+    </PageHeading>
+    {chat}
   </>;
 }

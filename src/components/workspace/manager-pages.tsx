@@ -28,17 +28,19 @@ export async function ManagerPages({ segments, search, profile, db }: {
   if (section === "copilot") return <Suspense><Copilot key={month} month={month} latest={latest} sample={sample} /></Suspense>;
 
   const fixture = sample ? makeSampleData(demoMonth) : null;
-  const employees = fixture?.employees.toSorted((a, b) => a.full_name.localeCompare(b.full_name)) ?? await listEmployees(db!);
+  const roster = fixture?.employees.toSorted((a, b) => a.full_name.localeCompare(b.full_name)) ?? listEmployees(db!);
   const history = async (id: string) => fixture
     ? fixture.reviews.filter((review) => review.employee_id === id && review.review_month <= month).sort((a, b) => b.review_month.localeCompare(a.review_month))
     : employeeHistory(db!, id, 120, month);
 
   if (section === "employees" && slug) {
+    const employees = await roster;
     const employee = employees.find(({ employee_code }) => employee_code === slug.toUpperCase());
     if (!employee) notFound();
     return <EmployeePerformance {...{ employee, month, sample, base }} reviews={await history(employee.id)} manager />;
   }
   if (section === "reviews") {
+    const employees = await roster;
     const employee = employees.find(({ id }) => id === search.employee);
     if (search.employee && !employee) notFound();
     const reviews = employee ? await history(employee.id) : [];
@@ -49,18 +51,19 @@ export async function ManagerPages({ segments, search, profile, db }: {
 
   const scoreQuery = fixture?.reviews ?? reviewScores(db!, section !== "employees" ? shiftMonth(month, -5) : undefined, month);
   if (section === "dashboard") {
-    const [reviews, activity] = await Promise.all([scoreQuery, fixture
+    const [employees, reviews, activity] = await Promise.all([roster, scoreQuery, fixture
       ? fixture.reviews.toSorted((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 5)
         .map((review) => ({ review_id: review.id, action: "created" as const, created_at: review.created_at, review }))
       : recentActivity(db!)]);
-    return <Suspense><Dashboard {...{ base, profile, employees, reviews, activity, month, latest }} /></Suspense>;
+    return <Suspense><Dashboard {...{ base, profile, employees, reviews, activity, month, latest, sample }} /></Suspense>;
   }
   if (section === "employees") {
-    const initialStatus = search.status === "pending" || search.status === "completed" ? search.status : "";
-    return <Suspense><Directory key={initialStatus} {...{ base, employees, month, latest, initialStatus }} reviews={await scoreQuery} /></Suspense>;
+    const initialStatus = search.status === "active" || search.status === "pending" || search.status === "completed" ? search.status : "";
+    const [employees, reviews] = await Promise.all([roster, scoreQuery]);
+    return <Suspense><Directory key={initialStatus} {...{ base, employees, reviews, month, latest, initialStatus }} /></Suspense>;
   }
   const config = db && sheetsConfig(profile.id);
-  const [reviews, log] = await Promise.all([scoreQuery, config && db
+  const [employees, reviews, log] = await Promise.all([roster, scoreQuery, config && db
     ? db.from("report_sync_logs").select("created_at,report_month,records_synced").eq("status", "success").order("created_at", { ascending: false }).limit(1).maybeSingle()
     : null]);
   const inputDepartment = typeof search.department === "string" ? search.department : "";

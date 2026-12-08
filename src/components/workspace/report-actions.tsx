@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ExternalLink, RefreshCw, Sheet } from "lucide-react";
-import { dateLabel } from "@/lib/domain";
+import { monthLabel } from "@/lib/domain";
 import { feedbackMessage, requestJson } from "@/lib/client-api";
 import { Badge } from "@/components/ui/common";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,10 @@ export function DepartmentFilter({ departments, value }: { departments: string[]
   </label>;
 }
 
-export function SheetsPanel({ month, href, last, sample }: { month: string; href?: string; last?: string; sample: boolean }) {
+export type SyncStatus = { report_month: string; created_at: string; records_synced: number };
+const syncTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+
+export function SheetsPanel({ month, href, last, sample }: { month: string; href?: string; last?: SyncStatus; sample: boolean }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -31,13 +34,13 @@ export function SheetsPanel({ month, href, last, sample }: { month: string; href
     try {
       const report = await requestJson<{ count: number; syncedAt: string; logged: boolean }>("/api/reports/sheets", { month });
       setMessage(`Synchronized ${report.count} review records.${report.logged ? "" : " The snapshot is available, but the sync history could not be saved."}`);
-      setSynced(report.syncedAt);
+      setSynced({ report_month: month, created_at: report.syncedAt, records_synced: report.count });
     } catch (issue) { setError(feedbackMessage(issue)); }
     finally { setBusy(false); }
   }
   return <section className="card form-card sheets-panel">
     <div className="section-header"><div><h2><Sheet size={19} /> Google Sheets</h2><p>Replace the three reporting tabs with a snapshot of the selected month across your team.</p></div><Badge tone={href ? "green" : "neutral"}>{href ? "Configured" : sample ? "Sample workspace" : "Setup required"}</Badge></div>
-    <p className="muted">{href ? synced ? `Last successful sync: ${dateLabel(synced)}` : "No successful synchronization yet." : sample ? "Sign in to a configured workspace to synchronize reports." : "CSV exports are available while the spreadsheet connection is set up."}</p>
+    <p className="muted">{href ? synced ? <>Last exported {monthLabel(synced.report_month)} · {synced.records_synced} reviews · <time dateTime={synced.created_at}>{syncTime.format(new Date(synced.created_at))} UTC</time></> : "No successful synchronization recorded yet." : sample ? "Sign in to a configured workspace to synchronize reports." : "CSV exports are available while the spreadsheet connection is set up."}</p>
     {href && <div className="inline-actions"><Button variant="outline" onClick={() => void synchronize()} disabled={busy}><RefreshCw size={16} className={busy ? "spin" : ""} />{busy ? "Syncing…" : "Sync to Google Sheets"}</Button>
       <Button asChild variant="ghost"><a href={href} target="_blank" rel="noreferrer">Open spreadsheet <ExternalLink size={15} /></a></Button></div>}
     {message && <p className="notice success" role="status">{message}</p>}

@@ -11,3 +11,5 @@ test-results/
 .vercel/
 next-env.d.ts
 service-account*.json
+*[Aa]ssessment*.pdf
+*[Aa]ssignment*.pdf

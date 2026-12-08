@@ -9,10 +9,9 @@ export function OverviewChart({ data }: Pick<ChartProps, "data">) {
   const values = data.flatMap((row) => dimensions.flatMap(({ key }) => row[key] == null ? [] : [row[key]]));
   if (!values.length) return <div className="chart-empty">No recorded scores for this period.</div>;
 
-  const min = Math.min(...values) >= 3 ? 3 : 1;
-  const ticks = Array.from({ length: 5 }, (_, index) => 5 - index * (5 - min) / 4);
+  const ticks = [5, 4, 3, 2, 1];
   const x = (index: number) => inset + index * (width - 2 * inset) / Math.max(1, data.length - 1);
-  const y = (value: number) => inset + (5 - value) * (height - 2 * inset) / (5 - min);
+  const y = (value: number) => inset + (5 - value) * (height - 2 * inset) / 4;
 
   return <figure className="chart-figure">
     <div className="chart-legend">{dimensions.map(({ key, label, color }) => <span key={key}><i style={{ background: color }} />{label}</span>)}</div>

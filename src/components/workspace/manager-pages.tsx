@@ -3,10 +3,11 @@ import { Suspense } from "react";
 import { Analytics } from "./analytics";
 import { Dashboard } from "./dashboard";
 import { Directory } from "./directory";
-import { ReviewWorkspace } from "./review-form";
+import { ReviewWorkspace } from "./review-loader";
 import { EmployeePerformance } from "./employee";
 import { Copilot } from "./copilot";
-import { currentMonth, selectedMonth, shiftMonth, type Profile, type Query } from "@/lib/domain";
+import { currentMonth, shiftMonth, type Profile, type Query } from "@/lib/domain";
+import { selectedMonth } from "@/lib/review-validation";
 import { makeSampleData } from "@/lib/sample";
 import type { Database } from "@/lib/supabase";
 import { employeeHistory, listEmployees, recentActivity, reviewScores } from "@/services/workspace";
@@ -29,8 +30,8 @@ export async function ManagerPages({ segments, search, profile, db }: {
   const fixture = sample ? makeSampleData(demoMonth) : null;
   const employees = fixture?.employees.toSorted((a, b) => a.full_name.localeCompare(b.full_name)) ?? await listEmployees(db!);
   const history = async (id: string) => fixture
-    ? fixture.reviews.filter((review) => review.employee_id === id).sort((a, b) => b.review_month.localeCompare(a.review_month))
-    : employeeHistory(db!, id);
+    ? fixture.reviews.filter((review) => review.employee_id === id && review.review_month <= month).sort((a, b) => b.review_month.localeCompare(a.review_month))
+    : employeeHistory(db!, id, 120, month);
 
   if (section === "employees" && slug) {
     const employee = employees.find(({ employee_code }) => employee_code === slug.toUpperCase());
@@ -46,7 +47,7 @@ export async function ManagerPages({ segments, search, profile, db }: {
       previous={reviews.find((review) => review.review_month === shiftMonth(month, -1))} />;
   }
 
-  const scoreQuery = fixture?.reviews ?? reviewScores(db!, section !== "employees" ? shiftMonth(month, -5) : undefined, section !== "employees" ? month : undefined);
+  const scoreQuery = fixture?.reviews ?? reviewScores(db!, section !== "employees" ? shiftMonth(month, -5) : undefined, month);
   if (section === "dashboard") {
     const [reviews, activity] = await Promise.all([scoreQuery, fixture
       ? fixture.reviews.toSorted((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 5)
@@ -60,9 +61,9 @@ export async function ManagerPages({ segments, search, profile, db }: {
   }
   const config = db && sheetsConfig(profile.id);
   const [reviews, log] = await Promise.all([scoreQuery, config && db
-    ? db.from("report_sync_logs").select("created_at").eq("status", "success").order("created_at", { ascending: false }).limit(1).maybeSingle()
+    ? db.from("report_sync_logs").select("created_at,report_month,records_synced").eq("status", "success").order("created_at", { ascending: false }).limit(1).maybeSingle()
     : null]);
   const inputDepartment = typeof search.department === "string" ? search.department : "";
   const department = employees.some((employee) => employee.department === inputDepartment) ? inputDepartment : "";
-  return <Suspense><Analytics {...{ employees, reviews, month, latest, department, sample }} sheetHref={config ? config.href : undefined} lastSync={log?.data?.created_at} /></Suspense>;
+  return <Suspense><Analytics {...{ employees, reviews, month, latest, department, sample }} sheetHref={config ? config.href : undefined} lastSync={log?.data ?? undefined} /></Suspense>;
 }

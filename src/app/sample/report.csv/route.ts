@@ -1,4 +1,5 @@
-import { currentMonth, selectedMonth } from "@/lib/domain";
+import { currentMonth } from "@/lib/domain";
+import { selectedMonth } from "@/lib/review-validation";
 import { makeSampleData } from "@/lib/sample";
 import { reviewHeader, reviewRows, toCsv } from "@/services/report-data";
 

@@ -5,11 +5,11 @@ import { MonthSelect } from "@/components/layout/filters";
 import { PageHeading, Metric, Empty } from "@/components/ui/common";
 import { Button } from "@/components/ui/button";
 import { PerformanceChart } from "@/components/ui/performance-chart";
-import { DepartmentFilter, SheetsPanel } from "./report-actions";
+import { DepartmentFilter, SheetsPanel, type SyncStatus } from "./report-actions";
 
 export function Analytics({ employees, reviews, month, latest, department, sheetHref, lastSync, sample }: {
   employees: Employee[]; reviews: ReviewScore[]; month: string; latest: string; department: string;
-  sheetHref?: string; lastSync?: string; sample: boolean;
+  sheetHref?: string; lastSync?: SyncStatus; sample: boolean;
 }) {
   const scoped = department ? employees.filter((employee) => employee.department === department) : employees;
   const stats = monthStats(scoped, reviews, month);
@@ -25,7 +25,7 @@ export function Analytics({ employees, reviews, month, latest, department, sheet
     </PageHeading>
     <div className="metrics-grid three">
       <Metric icon={ClipboardCheck} tone="green" label="Monthly completion" value={stats.total ? `${stats.percent}%` : "—"}>{stats.completed.length} of {stats.total} active employees reviewed</Metric>
-      <Metric icon={Target} tone="purple" label="Avg. performance" value={stats.average == null ? "—" : <>{stats.average.toFixed(2)} <small>/ 5</small></>}>Based on submitted reviews</Metric>
+      <Metric icon={Target} tone="purple" label="Avg. performance" value={stats.average == null ? "—" : <>{stats.average.toFixed(2)} <small>/ 5</small></>}>Based on {stats.completed.length} completed {stats.completed.length === 1 ? "review" : "reviews"}</Metric>
       <Metric icon={UsersRound} tone="blue" label="Reviews pending" value={stats.pending.length}>Within the selected scope</Metric>
     </div>
     <div className="dashboard-grid">

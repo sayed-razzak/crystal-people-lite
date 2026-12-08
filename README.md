@@ -48,11 +48,11 @@ npm run test:e2e
 
 Vitest runs business logic tests and executes the Supabase SQL migrations against PostgreSQL in PGlite. Playwright builds with an isolated local Supabase HTTP fixture to exercise authentication, reviews, and responsive layouts. The deployment guide covers live integration checks.
 
-Vitest passed 14 tests. Playwright passed 9 tests, including the manager-to-employee workflow and layout checks at 320, 360, 390, 768, 1024, 1280, 1440 and 1920 pixels.
+The [refinement and verification report](docs/REFINEMENT.md) records the current local results, including PostgreSQL access tests, simulated provider evaluations, live checks and eight browser widths.
 
 Lighthouse 13.7.0 scored the hosted read-only dashboard 96 for performance, 100 for accessibility and 100 for best practices in its mobile lab run.
 
-The Vercel release uses the free Supabase project in Mumbai. On December 8, 2026, live checks verified both demo logins, review submission and audit logging, duplicate rejection, employee data isolation, and manager CSV export. Public signups are disabled. All four AI features were tested with the configured Groq model on fictional data. The gateway also returned valid Feedback Coach output from the free Gemini 3.5 Flash-Lite model after a simulated Groq failure. The live manager synced the December 2026 report twice. The private spreadsheet retained 15 unique review rows across both runs and updated the department summary and review progress. The local Git repository includes the CI workflow and is ready to push when a GitHub remote is available.
+The original Vercel release uses Supabase in Mumbai. Its December 8, 2026 verification covered both demo logins, review submission and audit logging, duplicate rejection, employee isolation and manager CSV export. Public signups were disabled. All four AI features ran with Groq on fictional data. A separate simulated Groq failure produced valid output from the live Gemini fallback. The manager exported the December report twice and the private spreadsheet retained 15 unique review rows. These checks describe the original release. The refinement report identifies the checks repeated on the revised local build.
 
 ## Engineering notes
 
@@ -63,6 +63,8 @@ The Vercel release uses the free Supabase project in Mumbai. On December 8, 2026
 
 ## Assessment submission
 
+[Submission note and three-minute demonstration](docs/ASSESSMENT.md) · [Refined login screen](docs/screenshots/login-1440.png)
+
 The Feedback Coach helps managers turn vague comments into practical next steps. The Consistency Auditor surfaces conflicting language and scores before employees read the review. Managers enter all official ratings themselves and choose whether to use suggested text. Google Sheets gives reporting teams a repeatable monthly snapshot while Supabase stores the official reviews.
 
-With more time, add organization-managed sign-in and individual account onboarding, stronger report destination administration, a verified AI evaluation suite, and longitudinal organization membership. The shared demo is designed for fictional data and the Copilot handles each question independently, so include the relevant subject in follow-ups.
+With more time, add organization-managed sign-in, individual onboarding, report destination administration and historical team membership. Model quality would benefit from independent human scoring against a larger set of reviews. The shared demo uses fictional data. Copilot handles each question independently, so include the subject in follow-ups.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { departmentStats, monthStats, ratingDistribution } from "@/lib/analytics";
-import { monthSchema, overall, reviewInputSchema, scoresSchema, shiftMonth } from "@/lib/domain";
+import { overall, shiftMonth } from "@/lib/domain";
+import { monthSchema, reviewInputSchema, scoresSchema } from "@/lib/review-validation";
 import { makeSampleData } from "@/lib/sample";
 import { escapeCsv, rawCell, reviewRows, sheetSnapshot, toCsv } from "@/services/report-data";
 import { auditResult, insightResult, verifyAudit } from "@/lib/ai/schemas";

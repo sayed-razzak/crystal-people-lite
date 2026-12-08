@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronRight, ClipboardCheck, Clock3, Plus, Target, UsersRound } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ChevronRight, ClipboardCheck, Clock3, Plus, Target, UsersRound } from "lucide-react";
 import { monthStats, teamTrend } from "@/lib/analytics";
-import { dateLabel, monthLabel, overall, shiftMonth, type Employee, type Profile, type ReviewActivity, type ReviewScore } from "@/lib/domain";
+import { dateLabel, monthLabel, overall, type Employee, type Profile, type ReviewActivity, type ReviewScore } from "@/lib/domain";
 import { MonthSelect } from "@/components/layout/filters";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Empty, Metric, PageHeading } from "@/components/ui/common";
@@ -16,11 +16,9 @@ export function Dashboard({ base, profile, employees, reviews, activity, month, 
   activity: (ReviewActivity & { review: ReviewScore })[];
 }) {
   const stats = monthStats(employees, reviews, month);
-  const previous = monthStats(employees, reviews, shiftMonth(month, -1));
-  const change = stats.average == null || previous.average == null ? null : Number((stats.average - previous.average).toFixed(2));
   const monthName = monthLabel(month);
   return <>
-    <PageHeading title="Team overview" description={`Welcome back, ${profile.full_name.split(" ")[0]}. Here’s how your team is doing this month.`}>
+    <PageHeading title="Team overview" description={`${profile.full_name.split(" ")[0]}, here’s your team’s review progress for ${monthName}.`}>
       <MonthSelect value={month} latest={latest} />
       <Button asChild><Link href={`${base}/reviews?month=${month.slice(0, 7)}`}><Plus size={18} /> New review</Link></Button>
     </PageHeading>
@@ -40,7 +38,7 @@ export function Dashboard({ base, profile, employees, reviews, activity, month, 
       <Metric icon={ClipboardCheck} tone="green" label="Reviews completed" value={stats.completed.length}><span className="metric-positive">{stats.percent}%</span> of this month’s reviews</Metric>
       <Metric icon={Clock3} tone="amber" label="Pending reviews" value={stats.pending.length}>Awaiting submission</Metric>
       <Metric icon={Target} tone="purple" label="Avg. performance" value={<>{stats.average?.toFixed(2) ?? "—"}{stats.average != null && <small> / 5</small>}</>}>
-        {change === null ? "Based on recorded reviews" : change === 0 ? "Unchanged vs. prior month" : <><span className={change > 0 ? "metric-positive" : "metric-negative"}>{change > 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{change > 0 ? "+" : ""}{change.toFixed(2)}</span> vs. prior month</>}
+        Based on {stats.completed.length} completed {stats.completed.length === 1 ? "review" : "reviews"}
       </Metric>
     </div>
     <div className="dashboard-grid">

@@ -1,4 +1,5 @@
-import { z } from "zod";
+import type { z } from "zod";
+import type { scoresSchema } from "./review-validation";
 
 export const dimensions = [
   { key: "output_quality", label: "Output Quality", description: "Accuracy, reliability, and care in day-to-day work.", color: "#2563eb" },
@@ -9,22 +10,6 @@ export const dimensions = [
 export const ratingLabels = [
   "Needs Significant Improvement", "Needs Improvement", "Meets Expectations", "Exceeds Expectations", "Outstanding",
 ];
-
-export const monthSchema = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])(?:-01)?$/).transform((month) => month.slice(0, 7) + "-01");
-export const scoresSchema = z.object({
-  output_quality: z.number().int().min(1).max(5),
-  attendance: z.number().int().min(1).max(5),
-  teamwork: z.number().int().min(1).max(5),
-});
-export const reviewInputSchema = scoresSchema.extend({
-  employee_id: z.uuid(),
-  review_month: monthSchema,
-  comment: z.string().trim().min(1, "Enter written feedback.").max(2000),
-});
-export const reviewEditSchema = scoresSchema.extend({
-  comment: reviewInputSchema.shape.comment,
-  version: z.iso.datetime({ offset: true }),
-});
 
 export type Scores = z.infer<typeof scoresSchema>;
 export type Role = "manager" | "employee";
@@ -44,11 +29,6 @@ export function currentMonth() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit",
   }).format(new Date()) + "-01";
-}
-
-export function selectedMonth(value: unknown, fallback = currentMonth()) {
-  const month = monthSchema.safeParse(value);
-  return month.success ? month.data : fallback;
 }
 
 export function shiftMonth(month: string, offset: number) {

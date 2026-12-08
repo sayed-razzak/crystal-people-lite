@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { monthSchema, scoresSchema } from "@/lib/domain";
+import { monthSchema, scoresSchema } from "@/lib/review-validation";
 
 const line = z.string().trim().min(1).max(400);
 const lines = z.array(line).max(4);
@@ -9,7 +9,7 @@ const draft = z.object({ scores: scoresSchema, comment });
 export const aiRequest = z.discriminatedUnion("feature", [
   draft.extend({ feature: z.literal("coach") }),
   draft.extend({ feature: z.literal("auditor") }),
-  z.object({ feature: z.literal("insights"), employeeId: z.uuid().optional() }),
+  z.object({ feature: z.literal("insights"), employeeId: z.uuid().optional(), month: monthSchema.optional() }),
   z.object({ feature: z.literal("copilot"), question: z.string().trim().min(1).max(500), month: monthSchema }),
 ]);
 
@@ -40,10 +40,12 @@ function findAuditEvidence(comment: string, evidence: string, score: number) {
   const excerpt = (formatted?.[2] ?? evidence).trim();
   const closingQuote: Record<string, string> = { '"': '"', "'": "'", "“": "”", "‘": "’" };
   const content = comment.toLowerCase();
-  if (excerpt.length > 0 && content.includes(excerpt.toLowerCase())) return excerpt;
+  const index = content.indexOf(excerpt.toLowerCase());
+  if (excerpt.length > 0 && index >= 0) return comment.slice(index, index + excerpt.length);
   if (excerpt.length < 2 || closingQuote[excerpt[0]] !== excerpt.at(-1)) return null;
   const unquoted = excerpt.slice(1, -1).trim();
-  return unquoted.length > 0 && content.includes(unquoted.toLowerCase()) ? unquoted : null;
+  const start = content.indexOf(unquoted.toLowerCase());
+  return unquoted.length > 0 && start >= 0 ? comment.slice(start, start + unquoted.length) : null;
 }
 
 export function verifyAudit(result: AuditResult, input: { comment: string; scores: z.infer<typeof scoresSchema> }): AuditResult {

@@ -51,11 +51,18 @@ const practices = [
   ["support follow-up", "add resolution notes for recurring scanner issues"],
 ] as const;
 
-const openings = [
-  "The work on", "There was steady progress in", "The team benefited from consistent attention to",
-  "This cycle showed clear ownership of", "Recent work continued to support", "The review highlighted careful work on",
-  "This month's strongest contribution was in",
-];
+function sampleFeedback(practice: string, action: string, cycle: number, quality: number) {
+  const next = action[0].toUpperCase() + action.slice(1);
+  switch (cycle) {
+    case 0: return `The checklist for ${practice} was ready at shift start. ${next}.`;
+    case 1: return `During ${practice}, a colleague needed help finding the latest update. Add the handover time beside each open item.`;
+    case 2: return `The handover for ${practice} identified which items were still open. Agree on a named owner for each item before leaving the shift.`;
+    case 3: return `The shift notes for ${practice} included the owner and follow-up time. Ask the incoming team which details they still have to look up.`;
+    case 4: return `A busy shift put the usual ${practice} routine under pressure. On the next busy shift, ${action}.`;
+    case 5: return `The team used the revised checklist for ${practice}. Walk a new colleague through one exception and record the question they ask.`;
+    default: return `${quality >= 4 ? "The supervisor could trace each decision" : "The supervisor requested a clearer closing note"} in the ${practice} log. At the weekly check-in, bring one example of how you ${action}.`;
+  }
+}
 
 export function makeSampleData(month = currentMonth()) {
   const employees: Employee[] = roster.map(([full_name, department, designation], index) => {
@@ -80,7 +87,7 @@ export function makeSampleData(month = currentMonth()) {
       return [{
         id: `40000000-0000-4000-8000-${review_month.replaceAll("-", "").slice(0, 6)}000${String(index + 1).padStart(3, "0")}`,
         employee_id: employee.id, review_month, output_quality, attendance, teamwork,
-        comment: `${openings[offset + 6]} ${practice}. For the next cycle, ${action}.`,
+        comment: sampleFeedback(practice, action, offset + 6, output_quality),
         created_at: stamp, updated_at: stamp,
       }];
     }),

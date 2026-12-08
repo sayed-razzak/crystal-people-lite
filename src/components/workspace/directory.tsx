@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowDownAZ, ChevronRight, Filter, Search, UsersRound, X } from "lucide-react";
-import { type Employee, type ReviewScore, overall } from "@/lib/domain";
+import { type Employee, type ReviewScore, monthLabel, overall } from "@/lib/domain";
 import { MonthSelect } from "@/components/layout/filters";
 import { Avatar, Badge, Empty, PageHeading } from "@/components/ui/common";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ export function Directory({ base, employees, reviews, month, latest, initialStat
   const current = new Map(reviews.filter((review) => review.review_month === month).map((review) => [review.employee_id, review]));
   const latestScores = new Map<string, ReviewScore>();
   for (const review of reviews) {
+    if (review.review_month > month) continue;
     const prior = latestScores.get(review.employee_id);
     if (!prior || prior.review_month < review.review_month) latestScores.set(review.employee_id, review);
   }
@@ -34,7 +35,7 @@ export function Directory({ base, employees, reviews, month, latest, initialStat
     const detail = `${base}/employees/${employee.employee_code}?month=${month.slice(0, 7)}`;
     const action = `${base}/reviews?employee=${employee.id}&month=${month.slice(0, 7)}`;
     const label = !employee.is_active ? "Inactive" : review ? "Completed" : "Pending";
-    return { review, detail, action, badge: <Badge tone={!employee.is_active ? "neutral" : review ? "green" : "amber"}>{label}</Badge>, score: score ? overall(score).toFixed(2) : "—" };
+    return { review, detail, action, badge: <Badge tone={!employee.is_active ? "neutral" : review ? "green" : "amber"}>{label}</Badge>, score: score ? <>{overall(score).toFixed(2)} / 5 <small className="score-month">{monthLabel(score.review_month)}</small></> : "—" };
   }
 
   return <>

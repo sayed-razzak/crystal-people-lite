@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { currentMonth } from "../../src/lib/domain";
+import { currentMonth, monthLabel, shiftMonth } from "../../src/lib/domain";
 import { makeSampleData } from "../../src/lib/sample";
 
 async function signOut(page: Page) {
@@ -30,6 +30,22 @@ test("manager submits and edits a review that the employee can read after refres
   await page.getByRole("textbox", { name: "Manager feedback" }).fill(comment);
   await page.getByRole("button", { name: "Improve feedback" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "AI assistance is temporarily unavailable" })).toBeVisible();
+  const staleSuggestion = "This suggestion was generated for the earlier draft.";
+  let finishCoach!: () => void;
+  const pendingCoach = new Promise<void>((resolve) => { finishCoach = resolve; });
+  await page.route("**/api/ai", async (route) => {
+    await pendingCoach;
+    await route.fulfill({ json: { success: true, data: { improvedFeedback: staleSuggestion, suggestions: [] } } });
+  }, { times: 1 });
+  const started = page.waitForRequest((request) => request.url().endsWith("/api/ai"));
+  await page.getByRole("button", { name: "Improve feedback" }).click();
+  await started;
+  const feedback = page.getByRole("textbox", { name: "Manager feedback" });
+  await feedback.fill(comment + " Handover complete.");
+  finishCoach();
+  await expect(page.getByRole("button", { name: "Improve feedback" })).toBeEnabled();
+  await expect(page.getByText(staleSuggestion)).toHaveCount(0);
+  await feedback.fill(comment);
   await page.getByRole("button", { name: "Submit review" }).click();
   await expect(page.getByRole("status")).toContainText("Review submitted successfully");
   await page.getByRole("link", { name: "Return to dashboard" }).click();
@@ -63,14 +79,28 @@ test("manager submits and edits a review that the employee can read after refres
   expect((await page.request.post("/api/reports/sheets", { data: { month } })).status()).toBe(403);
 });
 
+test("a past reporting period follows the manager from directory to employee history", async ({ page }) => {
+  const past = shiftMonth(currentMonth(), -2);
+  await page.goto(`/sample/employees?month=${past.slice(0, 7)}`);
+  const row = page.getByRole("row").filter({ hasText: "Maya Patel" });
+  await expect(row.locator(".score-month")).toHaveText(monthLabel(past));
+  await row.getByRole("link", { name: "Maya Patel" }).click();
+  await expect(page.locator(".timeline h3").first()).toHaveText(monthLabel(past));
+  await page.getByRole("link", { name: "View review" }).click();
+  await expect(page.getByRole("table", { name: "Rating comparison with the previous month" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Submit review" })).toHaveCount(0);
+});
+
 for (const width of [320, 360, 390, 768, 1024, 1280, 1440, 1920]) {
   test(`primary layouts fit at ${width}px`, async ({ page }) => {
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
+    page.on("console", (message) => { if (message.type() === "error") pageErrors.push(message.text()); });
+    page.on("response", (response) => { if (response.status() >= 400) pageErrors.push(`${response.status()} ${new URL(response.url()).pathname}`); });
     await page.setViewportSize({ width, height: 1000 });
     const month = currentMonth();
     const { employees } = makeSampleData(month);
-    const pages = ["/sample/dashboard", "/sample/employees", `/sample/reviews?employee=${employees[0].id}`, "/sample/employee", "/sample/analytics", "/sample/copilot", "/login"];
+    const pages = ["/sample/dashboard", "/sample/employees", "/sample/employees/CP-001", `/sample/reviews?employee=${employees[0].id}`, "/sample/employee", "/sample/analytics", "/sample/copilot", "/login"];
     for (const path of pages) {
       await page.goto(path);
       await expect(page.locator("main").getByRole("heading", { level: 1 })).toBeVisible();
@@ -78,6 +108,14 @@ for (const width of [320, 360, 390, 768, 1024, 1280, 1440, 1920]) {
       if (process.env.CAPTURE_SCREENSHOTS === "true" && path === "/sample/dashboard" && (width === 1440 || width === 390)) {
         await expect(page.getByText("View chart data")).toBeVisible();
         await page.screenshot({ path: `docs/screenshots/dashboard-${width}.png`, fullPage: width === 390, animations: "disabled" });
+        const timing = await page.evaluate(() => {
+          const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
+          return { responseStartMs: Math.round(navigation.responseStart), domContentLoadedMs: Math.round(navigation.domContentLoadedEventEnd) };
+        });
+        console.log("Local dashboard timing", width, timing);
+      }
+      if (process.env.CAPTURE_SCREENSHOTS === "true" && width === 1440 && path === "/login") {
+        await page.screenshot({ path: "docs/screenshots/login-1440.png", animations: "disabled" });
       }
     }
     if (width === 390) {

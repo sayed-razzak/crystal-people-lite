@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { Shell } from "@/components/layout/shell";
 import { ManagerPages } from "@/components/workspace/manager-pages";
 import { EmployeePerformance } from "@/components/workspace/employee";
-import { currentMonth, selectedMonth, type Query } from "@/lib/domain";
+import { currentMonth, type Query } from "@/lib/domain";
+import { selectedMonth } from "@/lib/review-validation";
 import { makeSampleData, sampleManager } from "@/lib/sample";
 
 export const dynamic = "force-dynamic";

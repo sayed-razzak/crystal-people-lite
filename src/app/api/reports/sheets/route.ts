@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { apiSession } from "@/lib/auth";
-import { monthSchema } from "@/lib/domain";
+import { monthSchema } from "@/lib/review-validation";
 import { AppError, failResponse, jsonBody, ok } from "@/lib/http";
 import { sheetsConfig, syncToGoogleSheets } from "@/services/google-sheets";
 import { assertReviewMonth, listEmployees, reportReviews } from "@/services/workspace";

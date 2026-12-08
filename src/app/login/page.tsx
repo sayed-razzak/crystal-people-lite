@@ -11,7 +11,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return <main className="login">
     <section className="login-branding">
       <Brand />
-      <div className="login-story"><h2>Better feedback.<br />Smarter reviews.<br /><em>Stronger teams.</em></h2>
+      <div className="login-story"><h2>Monthly reviews for your <em>operations team.</em></h2>
         <p>A simple workspace for monthly reviews, clear feedback, and visible team progress.</p>
         <div className="login-graphic" aria-hidden="true"><div><span className="metric-icon tone-blue"><ChartNoAxesCombined size={22} /></span><strong>Performance growth</strong><Check size={18} /></div>
           <svg viewBox="0 0 360 96" preserveAspectRatio="none"><path d="M0 25h360M0 52h360M0 79h360" stroke="#dce7fb" strokeDasharray="4 5" fill="none" /><path d="M0 79 C29 75 38 53 69 59S109 72 137 51 178 29 207 39 250 45 275 28 325 31 360 10V96H0Z" fill="#e7efff" /><path d="M0 79 C29 75 38 53 69 59S109 72 137 51 178 29 207 39 250 45 275 28 325 31 360 10" stroke="#2563eb" strokeWidth="3" fill="none" /></svg>

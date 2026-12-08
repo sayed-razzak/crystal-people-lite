@@ -27,6 +27,8 @@ To restore only the fictional review dataset, add `DEMO_RESET_CONFIRM=crystal-pe
 
 ## 4. GitHub and Vercel
 
+For the existing assessment, the private repository and Vercel project already exist. The [release steps in the refinement report](REFINEMENT.md) apply to that project. The instructions below cover a fresh installation.
+
 1. Create an empty GitHub repository. Review the files listed by `git status`, commit the source, and push to that remote. Keep `.env.local`, service keys and assessment materials out of GitHub.
 2. Import the repo into Vercel as a Next.js project using Node.js 24. Vercel Hobby is for personal, non-commercial use. Confirm that a personal hiring-assessment prototype qualifies before choosing Hobby. Keep the project on an eligible free plan. [Vercel Hobby terms](https://vercel.com/docs/plans/hobby)
 3. Add the Supabase publishable key and project URL plus the server-only demo passwords. Add `NEXT_PUBLIC_APP_URL` with the production origin. Then add the optional AI and Sheets settings. Keep the Supabase setup key out of Vercel.

@@ -41,7 +41,7 @@ export function EmployeePerformance({ employee, reviews, manager, sample, month,
         <ul className="breakdown">{dimensions.map(({ key, label, color }) => <li key={key}><div><span>{label}</span><strong>{latest[key]} / 5</strong></div><progress aria-label={label} value={latest[key]} max={5} style={{ accentColor: color }} /></li>)}</ul>
       </section>
     </div>}
-    {!sample && reviews.length >= 2 && <Insights employeeId={manager ? employee.id : undefined} />}
+    {!sample && reviews.length >= 2 && <Insights key={employee.id + month + reviews.slice(0, 3).map((review) => review.updated_at).join()} employeeId={manager ? employee.id : undefined} month={month} />}
     <section className="card history-card" id="history">
       <div className="section-header"><div><h2>Performance history</h2><p>Monthly reviews, most recent first</p></div></div>
       {reviews.length ? <ol className="timeline">{reviews.map((review) => <li key={review.id}>

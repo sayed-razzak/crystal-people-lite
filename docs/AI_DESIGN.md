@@ -13,11 +13,13 @@ The gateway uses the Vercel AI SDK with the Groq and Google provider adapters. G
 
 A database transaction reserves one request against an eight-per-user and thirty-per-application limit over 24 hours. Provider attempts have bounded time and tokens. Failures or invalid structured output can trigger the next configured free provider. If both attempts fail, CSV, reporting and review entry remain available.
 
-The model receives only the data required for the feature. The draft pipeline redacts known names, emails, employee codes, UUIDs and phone-like patterns. Redaction is best effort, so send fictional content only. For a pending-review question, the app displays the authorized names and sends the model the count. Employee-history lookup resolves the code from the question in the authorized employee list and sends the model only the recorded scores.
+The draft pipeline redacts known names, emails, employee codes, UUIDs and phone-like patterns. Redaction is best effort, so use fictional content only. Copilot sends the redacted question and selected month to the router. Once it selects a supported tool, the application reads through the signed-in manager’s database session and formats the figures and links directly. Only the application sees the pending names and individual history returned by those queries. Employee-history lookup requires one code in the manager’s roster and bounds the records by the selected month.
 
 Tool calls cannot write reviews, run SQL, send messages or export data. Complete answers pass server-side structural validation before display. The browser renders the answer as plain text and uses server-selected source links. Manager feedback and user messages are untrusted inputs. A model may still misread the context or repeat inaccurate wording. A production use case involving real people would require an approved privacy and security review.
 
 ## Evaluation
+
+The [evaluation casebook](AI_EVALUATION.md) identifies the inputs, expected behavior, observed results and boundaries of the local evaluation.
 
 The automated checks confirmed schema rejection, evidence filtering for contradictory and unsupported flags, fallback order, handling of insufficient fields, quota enforcement in PostgreSQL, and role restrictions. The browser flow exercises an unavailable-AI response while a manager submits a review.
 

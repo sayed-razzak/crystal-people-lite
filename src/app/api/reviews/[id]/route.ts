@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { apiSession } from "@/lib/auth";
-import { reviewEditSchema } from "@/lib/domain";
+import { reviewEditSchema } from "@/lib/review-validation";
 import { AppError, failResponse, jsonBody, ok } from "@/lib/http";
 import { reviewWriteError } from "@/services/workspace";
 

@@ -26,9 +26,10 @@ export async function reviewScores(db: Database, start?: string, end?: string): 
   return data as unknown as ReviewScore[];
 }
 
-export async function employeeHistory(db: Database, employeeId: string, limit = 120) {
-  const { data, error } = await db.from("monthly_reviews").select(fullColumns)
-    .eq("employee_id", employeeId).order("review_month", { ascending: false }).limit(limit);
+export async function employeeHistory(db: Database, employeeId: string, limit = 120, throughMonth?: string) {
+  let query = db.from("monthly_reviews").select(fullColumns).eq("employee_id", employeeId);
+  if (throughMonth) query = query.lte("review_month", throughMonth);
+  const { data, error } = await query.order("review_month", { ascending: false }).limit(limit);
   if (error) throw new AppError(503, "REVIEWS_UNAVAILABLE", "Could not load review history.");
   return data as unknown as Review[];
 }

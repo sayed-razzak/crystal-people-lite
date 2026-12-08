@@ -8,7 +8,7 @@ export class AppError extends Error {
 
 export function failResponse(error: unknown) {
   if (error instanceof AppError) {
-    return Response.json({ success: false, error: { code: error.code, message: error.message } }, { status: error.status });
+    return Response.json({ success: false, error: { code: error.code, message: error.message } }, { status: error.status, headers: { "Cache-Control": "private, no-store" } });
   }
   if (error instanceof z.ZodError) {
     return failResponse(new AppError(400, "INVALID_INPUT", error.issues[0]?.message ?? "Check your input and try again."));
@@ -16,7 +16,7 @@ export function failResponse(error: unknown) {
   return failResponse(new AppError(503, "SERVICE_UNAVAILABLE", "The service is temporarily unavailable. Try again shortly."));
 }
 
-export const ok = <T,>(data: T) => Response.json({ success: true, data });
+export const ok = <T,>(data: T) => Response.json({ success: true, data }, { headers: { "Cache-Control": "private, no-store" } });
 
 export async function jsonBody(request: Request, limit = 16384): Promise<unknown> {
   const origin = request.headers.get("origin");
@@ -24,7 +24,7 @@ export async function jsonBody(request: Request, limit = 16384): Promise<unknown
   if (origin && origin !== new URL(request.url).origin && (!configured || origin !== new URL(configured).origin)) {
     throw new AppError(403, "FORBIDDEN", "This request is not authorized.");
   }
-  if (!request.headers.get("content-type")?.startsWith("application/json")) {
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     throw new AppError(415, "CONTENT_TYPE", "Send a JSON request.");
   }
   const reader = request.body?.getReader();

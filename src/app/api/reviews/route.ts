@@ -1,5 +1,5 @@
 import { apiSession } from "@/lib/auth";
-import { reviewInputSchema } from "@/lib/domain";
+import { reviewInputSchema } from "@/lib/review-validation";
 import { failResponse, jsonBody } from "@/lib/http";
 import { assertReviewMonth, reviewWriteError } from "@/services/workspace";
 

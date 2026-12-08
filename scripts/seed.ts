@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { currentMonth, monthSchema } from "../src/lib/domain";
+import { currentMonth } from "../src/lib/domain";
+import { monthSchema } from "../src/lib/review-validation";
 import { demoEmployeeEmail, demoManagerEmail, makeSampleData, sampleManager } from "../src/lib/sample";
 
 function required(name: string) {

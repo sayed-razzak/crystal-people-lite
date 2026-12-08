@@ -1,0 +1,210 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { Check, ChevronDown, CircleCheck, ClipboardCheck, Clock3, Info, Pencil, Plus, ScanLine, Sparkles, Star } from "lucide-react";
+import { feedbackMessage, requestJson } from "@/lib/client-api";
+import { dimensions, dateLabel, monthLabel, overall, ratingLabels, reviewInputSchema, scoresSchema, shiftMonth, type Employee, type Review, type Scores } from "@/lib/domain";
+import type { AuditResult, CoachResult } from "@/lib/ai/schemas";
+import { Avatar, Badge, Empty, PageHeading } from "@/components/ui/common";
+import { Button } from "@/components/ui/button";
+
+type Draft = Partial<Scores> & { comment: string };
+
+export function ReviewWorkspace({ base, employees, employee, month, latest, existing, previous, sample }: {
+  base: string; employees: Employee[]; employee?: Employee; month: string; latest: string;
+  existing?: Review; previous?: Review; sample: boolean;
+}) {
+  const router = useRouter();
+  const [chosen, setChosen] = useState(employee?.id ?? "");
+  const [chosenMonth, setChosenMonth] = useState(month.slice(0, 7));
+  const createHref = `${base}/reviews?month=${month.slice(0, 7)}`;
+  return <>
+    <PageHeading title="Monthly reviews" description="Review performance, write constructive feedback, and keep a record of progress." />
+    <form className="card review-selector" onSubmit={(event) => {
+      event.preventDefault();
+      const destination = `${base}/reviews?employee=${chosen}&month=${chosenMonth}`;
+      const navigation = new CustomEvent("review-navigate", { cancelable: true });
+      if (document.dispatchEvent(navigation)) router.push(destination);
+    }}>
+      <label className="field"><span>Employee</span><div className="field-select"><select value={chosen} onChange={(event) => setChosen(event.target.value)} required><option value="">Select an employee</option>
+        {employees.map((item) => <option key={item.id} value={item.id}>{item.full_name} · {item.employee_code}{item.is_active ? "" : " (inactive)"}</option>)}
+      </select><ChevronDown size={16} /></div></label>
+      <label className="field"><span>Review month</span><input type="month" required value={chosenMonth} min="2000-01" max={latest.slice(0, 7)} onChange={(event) => setChosenMonth(event.target.value)} /></label>
+      <Button variant="outline" type="submit">Open review</Button>
+    </form>
+    {!employee ? <section className="card"><Empty title="Select an employee to start">Choose a team member and review month above. Any saved review opens in view mode.</Empty></section>
+      : <ReviewEditor key={employee.id + month + (existing?.updated_at ?? "")} {...{ base, createHref, employee, month, existing, previous, sample }} />}
+  </>;
+}
+
+function ReviewEditor({ base, createHref, employee, month, existing, previous, sample }: {
+  base: string; createHref: string; employee: Employee; month: string; existing?: Review; previous?: Review; sample: boolean;
+}) {
+  const router = useRouter();
+  const [editing, setEditing] = useState(!existing);
+  const [busy, setBusy] = useState(false);
+  const [aiBusy, setAiBusy] = useState<"coach" | "auditor" | "">("");
+  const [coach, setCoach] = useState<CoachResult | null>(null);
+  const [auditor, setAuditor] = useState<AuditResult | null>(null);
+  const [editingSuggestion, setEditingSuggestion] = useState(false);
+  const [error, setError] = useState("");
+  const [aiError, setAiError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [committed, setCommitted] = useState<{ id: string } | null>(null);
+  const dirty = useRef(false);
+  const { register, control, setValue, getValues, handleSubmit, reset, formState } = useForm<Draft>({
+    defaultValues: existing ? { output_quality: existing.output_quality, attendance: existing.attendance, teamwork: existing.teamwork, comment: existing.comment } : { comment: "" },
+  });
+  const fields = useWatch({ control });
+  const parsedScores = scoresSchema.safeParse(fields);
+  const score = parsedScores.success ? overall(parsedScores.data) : null;
+  const writable = editing && (employee.is_active || !!existing) && !committed;
+
+  useEffect(() => {
+    dirty.current = editing && formState.isDirty;
+    function confirmLeave(event: Event) {
+      if (dirty.current && !window.confirm("Discard your unsaved changes?")) event.preventDefault();
+    }
+    function interceptLink(event: MouseEvent) {
+      const link = (event.target as HTMLElement).closest?.("a[href]");
+      if (link && !event.defaultPrevented && !event.ctrlKey && !event.metaKey && !(link as HTMLAnchorElement).hash) confirmLeave(event);
+    }
+    function confirmUnload(event: BeforeUnloadEvent) {
+      if (dirty.current) { event.preventDefault(); event.returnValue = ""; }
+    }
+    document.addEventListener("click", interceptLink, true);
+    document.addEventListener("review-navigate", confirmLeave);
+    window.addEventListener("beforeunload", confirmUnload);
+    return () => {
+      document.removeEventListener("click", interceptLink, true);
+      document.removeEventListener("review-navigate", confirmLeave);
+      window.removeEventListener("beforeunload", confirmUnload);
+    };
+  }, [editing, formState.isDirty]);
+
+  async function save(values: Draft) {
+    if (sample || !writable || busy) return;
+    setError("");
+    const result = reviewInputSchema.safeParse({ ...values, employee_id: employee.id, review_month: month });
+    if (!result.success) {
+      setError("Choose all three ratings and enter written feedback before saving.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const path = existing ? `/api/reviews/${existing.id}` : "/api/reviews";
+      const response = await requestJson<{ id: string }>(path, existing ? { ...result.data, version: existing.updated_at } : result.data, existing ? "PATCH" : "POST");
+      reset(values);
+      dirty.current = false;
+      setCommitted(response);
+      setEditing(false);
+      setSuccess(existing ? "Review updated successfully." : "Review submitted successfully.");
+    } catch (issue) { setError(feedbackMessage(issue)); }
+    finally { setBusy(false); }
+  }
+
+  async function generate(feature: "coach" | "auditor") {
+    if (aiBusy || sample) return;
+    const values = getValues();
+    const ratings = scoresSchema.safeParse(values);
+    setAiError("");
+    if (!ratings.success || !values.comment?.trim()) {
+      setAiError("Choose all three ratings and enter a draft to get AI assistance.");
+      return;
+    }
+    setAiBusy(feature);
+    try {
+      const input = { feature, scores: ratings.data, comment: values.comment.trim() };
+      if (feature === "coach") {
+        setCoach(await requestJson<CoachResult>("/api/ai", input));
+        setEditingSuggestion(false);
+      } else {
+        setAuditor(await requestJson<AuditResult>("/api/ai", input));
+      }
+    } catch (issue) { setAiError(feedbackMessage(issue)); }
+    finally { setAiBusy(""); }
+  }
+
+  return <>
+    <section className="card employee-banner">
+      <Avatar name={employee.full_name} tone={2} /><div><h2>{employee.full_name}</h2><p>{employee.employee_code} · {employee.department} · {employee.designation}</p></div>
+      <Badge tone={existing || committed ? "green" : "blue"}>{committed ? "Saved" : existing ? "Recorded review" : monthLabel(month)}</Badge>
+      {existing && !editing && !sample && !committed && <Button variant="outline" onClick={() => setEditing(true)}><Pencil size={15} /> Edit review</Button>}
+    </section>
+    {sample && <p className="notice" role="status"><Info size={17} /> Sample workspace. Try the rating controls here, or <Link href="/login">sign in</Link> to save a review and use AI.</p>}
+    {success && <div className="notice success" role="status"><CircleCheck size={18} /><div><strong>{success}</strong><div className="success-links">
+      <Link href={`${base}/dashboard?month=${month.slice(0, 7)}`}>Return to dashboard</Link>
+      <Link href={createHref}>Review another employee</Link>
+      <button className="text-button" onClick={() => router.refresh()}>View saved review</button>
+    </div></div></div>}
+    <div className="review-grid">
+      <form className="review-form" onSubmit={(event) => void handleSubmit(save)(event)}>
+        <section className="card form-card">
+          <div className="section-header"><div><h2>Performance ratings</h2><p>Select one score in each category.</p></div><span className="metric-icon tone-blue"><ClipboardCheck size={19} /></span></div>
+          {dimensions.map(({ key, label, description }) => <Controller key={key} name={key} control={control} render={({ field }) => <fieldset className="rating-block" disabled={!writable || busy}>
+            <legend>{label}</legend><p>{description}</p>
+            <div className="rating-options">{ratingLabels.map((rating, index) => <label className={field.value === index + 1 ? "rating active" : "rating"} key={rating}>
+              <input type="radio" name={field.name} onBlur={field.onBlur} checked={field.value === index + 1} value={index + 1} onChange={() => {
+                field.onChange(index + 1);
+                setAuditor(null);
+              }} aria-label={`${index + 1} — ${rating}`} />
+              <span aria-hidden="true">{index + 1}</span>
+            </label>)}</div>
+            <div className="rating-hint">{ratingLabels[(fields[key] ?? 0) - 1] ?? "1 = Needs Significant Improvement · 5 = Outstanding"}</div>
+          </fieldset>} />)}
+        </section>
+        <section className="card form-card">
+          <div className="section-header"><div><h2>Written feedback</h2><p>Describe an observed strength and one practical next step.</p></div></div>
+          {writable ? <label className="field"><span className="sr-only">Manager feedback</span><textarea {...register("comment", { onChange: () => setAuditor(null) })} placeholder="What went well this month? What could improve next month?" rows={6} maxLength={2000} /></label>
+            : <p className="feedback">{fields.comment || "No written feedback has been recorded."}</p>}
+          {writable && <div className="feedback-tools"><span>{fields.comment?.length || 0} / 2,000</span>{!sample && <div>
+            <Button type="button" variant="ai" size="sm" disabled={!!aiBusy || busy} onClick={() => void generate("coach")}><Sparkles size={15} />{aiBusy === "coach" ? "Improving…" : "Improve feedback"}</Button>
+            <Button type="button" variant="outline" size="sm" disabled={!!aiBusy || busy} onClick={() => void generate("auditor")}><ScanLine size={15} />{aiBusy === "auditor" ? "Checking…" : "Check consistency"}</Button>
+          </div>}</div>}
+          {aiError && <p className="notice error" role="alert">{aiError}</p>}
+          {writable && coach && <div className="ai-result">
+            <h3><Sparkles size={16} /> AI feedback suggestion</h3>
+            {editingSuggestion ? <label className="field"><span>Edit suggestion</span><textarea value={coach.improvedFeedback} maxLength={2000} rows={5} onChange={(event) => setCoach({ ...coach, improvedFeedback: event.target.value })} /></label>
+              : <p className="feedback">{coach.improvedFeedback}</p>}
+            {coach.suggestions.length > 0 && <ul>{coach.suggestions.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+            <div className="inline-actions">
+              <Button type="button" variant="ai" size="sm" disabled={!coach.improvedFeedback.trim()} onClick={() => {
+                setValue("comment", coach.improvedFeedback.trim(), { shouldDirty: true }); setCoach(null); setAuditor(null);
+              }}><Check size={15} /> Apply suggestion</Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditingSuggestion(!editingSuggestion)}>{editingSuggestion ? "Preview suggestion" : "Edit suggestion"}</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setCoach(null)}>Dismiss</Button>
+            </div>
+          </div>}
+          {writable && auditor && <div className="ai-result" role="status"><h3><ScanLine size={16} /> Consistency check</h3>
+            {auditor.issues.length ? <ul>{auditor.issues.map((issue, index) => <li key={index}><strong>{dimensions.find(({ key }) => key === issue.dimension)?.label} · {issue.score}/5</strong> — “{issue.evidence}”<p>{issue.explanation}</p></li>)}</ul>
+              : <p>{auditor.status === "consistent" ? "No clear contradictions found." : "There is too little context to check consistency."}</p>}
+          </div>}
+        </section>
+        {error && <p className="notice error" role="alert">{error}</p>}
+        {writable && !sample && <div className="form-actions">
+          {existing && <Button variant="outline" type="button" onClick={() => {
+            if (dirty.current && !window.confirm("Discard your unsaved changes?")) return;
+            reset(); setError(""); setCoach(null); setAuditor(null); setEditing(false);
+          }}>Cancel editing</Button>}
+          <Button disabled={busy || !!aiBusy} type="submit">{existing ? <Check size={17} /> : <Plus size={17} />}{busy ? "Saving…" : existing ? "Save changes" : "Submit review"}</Button>
+        </div>}
+      </form>
+      <aside className="review-aside">
+        <section className="card form-card"><div className="section-header"><div><h2>Overall score</h2><p>Average of the three ratings</p></div><span className="metric-icon tone-purple"><Star size={18} /></span></div>
+          <p className="overall-number" aria-live="polite">{score?.toFixed(2) ?? "—"} <small>/ 5</small></p>
+          {existing && !editing && <p className="muted">Updated {dateLabel(existing.updated_at)}</p>}
+        </section>
+        <section className="card form-card"><div className="section-header"><div><h2>Previous review</h2><p>{monthLabel(shiftMonth(month, -1))}</p></div><span className="metric-icon tone-blue"><Clock3 size={18} /></span></div>
+          {previous ? <ul className="previous-scores">{dimensions.map(({ key, label }) => {
+            const current = fields[key];
+            const change = current === undefined ? null : current - previous[key];
+            return <li key={key}><span>{label}</span><strong>{previous[key]} / 5 {change !== null && <small>({change > 0 ? "+" : ""}{change})</small>}</strong></li>;
+          })}</ul> : <p className="muted">No review was recorded for the previous month.</p>}
+        </section>
+      </aside>
+    </div>
+  </>;
+}

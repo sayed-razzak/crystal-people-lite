@@ -4,13 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
-import { Check, ChevronDown, CircleCheck, ClipboardCheck, Clock3, Info, Pencil, Plus, ScanLine, Sparkles, Star } from "lucide-react";
+import { Check, ChevronDown, ClipboardCheck, Clock3, Pencil, Plus, ScanLine, Sparkles, Star } from "lucide-react";
 import { feedbackMessage, requestJson } from "@/lib/client-api";
 import { dimensions, dateLabel, monthLabel, overall, ratingLabels, shiftMonth, type Employee, type Review, type Scores } from "@/lib/domain";
 import { reviewInputSchema, scoresSchema } from "@/lib/review-validation";
 import type { AuditResult, CoachResult } from "@/lib/ai/schemas";
-import { Avatar, Badge, Empty, PageHeading } from "@/components/ui/common";
+import { Badge, Empty, Notice, PageHeading } from "@/components/ui/common";
 import { Button } from "@/components/ui/button";
+import { EmployeeProfileCard } from "./employee-profile-card";
+import { ReviewSuccess } from "./review-success";
 
 type Draft = Partial<Scores> & { comment: string };
 
@@ -53,7 +55,7 @@ function ReviewEditor({ base, createHref, employee, month, existing, previous, s
   const [editingSuggestion, setEditingSuggestion] = useState(false);
   const [error, setError] = useState("");
   const [aiError, setAiError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [suggestionApplied, setSuggestionApplied] = useState(false);
   const [committed, setCommitted] = useState<{ id: string } | null>(null);
   const dirty = useRef(false);
   const draftRevision = useRef(0);
@@ -62,6 +64,7 @@ function ReviewEditor({ base, createHref, employee, month, existing, previous, s
     setCoach(null);
     setAuditor(null);
     setAiError("");
+    setSuggestionApplied(false);
   }
   const { register, control, setValue, getValues, handleSubmit, reset, formState } = useForm<Draft>({
     defaultValues: existing ? { output_quality: existing.output_quality, attendance: existing.attendance, teamwork: existing.teamwork, comment: existing.comment } : { comment: "" },
@@ -110,7 +113,6 @@ function ReviewEditor({ base, createHref, employee, month, existing, previous, s
       dirty.current = false;
       setCommitted(response);
       setEditing(false);
-      setSuccess(existing ? "Review updated successfully." : "Review submitted successfully.");
     } catch (issue) { setError(feedbackMessage(issue)); }
     finally { setBusy(false); }
   }
@@ -142,22 +144,20 @@ function ReviewEditor({ base, createHref, employee, month, existing, previous, s
   }
 
   return <>
-    <section className="card employee-banner">
-      <Avatar name={employee.full_name} tone={2} /><div><h2>{employee.full_name}</h2><p>{employee.employee_code} · {employee.department} · {employee.designation} · {monthLabel(month)}</p></div>
-      <Badge tone={existing || committed ? "green" : "blue"}>{committed ? "Saved" : existing ? editing ? "Editing review" : "Recorded review" : "Pending review"}</Badge>
+    <EmployeeProfileCard employee={employee} compact>
+      <Badge tone={existing || committed ? "green" : employee.is_active ? "blue" : "neutral"}>
+        {monthLabel(month)} · {committed ? "Saved" : existing ? editing ? "Editing review" : "Recorded review" : employee.is_active ? "Pending review" : "Inactive"}
+      </Badge>
       {existing && !editing && !sample && !committed && <Button variant="outline" onClick={() => setEditing(true)}><Pencil size={15} /> Edit review</Button>}
-    </section>
-    {sample && <p className="notice" role="status"><Info size={17} /> Sample workspace. Try the rating controls here, or <Link href="/login">sign in</Link> to save a review and use AI.</p>}
-    {success && <div className="notice success" role="status"><CircleCheck size={18} /><div><strong>{success}</strong><div className="success-links">
-      <Link href={`${base}/dashboard?month=${month.slice(0, 7)}`}>Return to dashboard</Link>
-      <Link href={createHref}>Review another employee</Link>
-      <button className="text-button" onClick={() => router.refresh()}>View saved review</button>
-    </div></div></div>}
+    </EmployeeProfileCard>
+    {sample && <Notice>Try the rating controls in this read-only sample, or <Link href="/login">sign in</Link> to save a review and use AI.</Notice>}
+    {committed && <ReviewSuccess employeeName={employee.full_name} month={month} edited={!!existing}
+      newReviewHref={createHref} overviewHref={`${base}/dashboard?month=${month.slice(0, 7)}`} viewReview={() => router.refresh()} />}
     <div className="review-grid">
       <form className="review-form" onSubmit={(event) => void handleSubmit(save)(event)}>
         <section className="card form-card">
           <div className="section-header"><div><h2>Performance ratings</h2><p>Select one score in each category.</p></div><span className="metric-icon tone-blue"><ClipboardCheck size={19} /></span></div>
-          {dimensions.map(({ key, label, description }) => <Controller key={key} name={key} control={control} render={({ field }) => <fieldset className="rating-block" disabled={!writable || busy}>
+          {dimensions.map(({ key, label, description }) => <Controller key={key} name={key} control={control} render={({ field }) => <fieldset className="rating-block" disabled={!writable || busy} aria-describedby={`rating-${key}-hint`}>
             <legend>{label}</legend><p>{description}</p>
             <div className="rating-options">{ratingLabels.map((rating, index) => <label className={field.value === index + 1 ? "rating active" : "rating"} key={rating}>
               <input type="radio" name={field.name} onBlur={field.onBlur} checked={field.value === index + 1} value={index + 1} onChange={() => {
@@ -166,7 +166,9 @@ function ReviewEditor({ base, createHref, employee, month, existing, previous, s
               }} aria-label={`${index + 1} — ${rating}`} />
               <span aria-hidden="true">{index + 1}</span>
             </label>)}</div>
-            <div className="rating-hint">{ratingLabels[(fields[key] ?? 0) - 1] ?? "1 = Needs Significant Improvement · 5 = Outstanding"}</div>
+            <div className="rating-hint" id={`rating-${key}-hint`}>
+              {field.value ? <><strong>{field.value} / 5</strong> {ratingLabels[field.value - 1]}</> : "1 = Needs Significant Improvement · 5 = Outstanding"}
+            </div>
           </fieldset>} />)}
         </section>
         <section className="card form-card">
@@ -180,7 +182,8 @@ function ReviewEditor({ base, createHref, employee, month, existing, previous, s
             <Button type="button" variant="ai" size="sm" disabled={!!aiBusy || busy} onClick={() => void generate("coach")}><Sparkles size={15} />{aiBusy === "coach" ? "Improving…" : "Improve feedback"}</Button>
             <Button type="button" variant="outline" size="sm" disabled={!!aiBusy || busy} onClick={() => void generate("auditor")}><ScanLine size={15} />{aiBusy === "auditor" ? "Checking…" : "Check consistency"}</Button>
           </div>}</div>}
-          {aiError && <p className="notice error" role="alert">{aiError}</p>}
+          {aiError && <Notice tone="error">{aiError}{aiError.includes("temporarily unavailable") && <p>You can continue and save your review.</p>}</Notice>}
+          {writable && suggestionApplied && <Notice tone="success">Suggestion copied to your draft. Review it before saving.</Notice>}
           {writable && coach && <div className="ai-result">
             <h3><Sparkles size={16} /> AI feedback suggestion</h3>
             {editingSuggestion ? <label className="field"><span>Edit suggestion</span><textarea value={coach.improvedFeedback} maxLength={2000} rows={5} onChange={(event) => setCoach({ ...coach, improvedFeedback: event.target.value })} /></label>
@@ -188,7 +191,9 @@ function ReviewEditor({ base, createHref, employee, month, existing, previous, s
             {coach.suggestions.length > 0 && <ul>{coach.suggestions.map((item, index) => <li key={index}>{item}</li>)}</ul>}
             <div className="inline-actions">
               <Button type="button" variant="ai" size="sm" disabled={!coach.improvedFeedback.trim()} onClick={() => {
-                setValue("comment", coach.improvedFeedback.trim(), { shouldDirty: true }); setCoach(null); setAuditor(null);
+                setValue("comment", coach.improvedFeedback.trim(), { shouldDirty: true });
+                invalidateSuggestions();
+                setSuggestionApplied(true);
               }}><Check size={15} /> Apply suggestion</Button>
               <Button type="button" variant="outline" size="sm" onClick={() => setEditingSuggestion(!editingSuggestion)}>{editingSuggestion ? "Preview suggestion" : "Edit suggestion"}</Button>
               <Button type="button" variant="ghost" size="sm" onClick={() => setCoach(null)}>Dismiss</Button>
@@ -199,7 +204,7 @@ function ReviewEditor({ base, createHref, employee, month, existing, previous, s
               : <p>{auditor.status === "consistent" ? "No clear contradictions found." : "There is too little context to check consistency."}</p>}
           </div>}
         </section>
-        {error && <p className="notice error" role="alert">{error}</p>}
+        {error && <Notice tone="error">{error}</Notice>}
         {writable && !sample && <div className="form-actions">
           {existing && <Button variant="outline" type="button" onClick={() => {
             if (dirty.current && !window.confirm("Discard your unsaved changes?")) return;

@@ -35,7 +35,7 @@ beforeEach(() => {
 describe("coach input and advisory output with a simulated provider", () => {
   it.each([
     ["vague", "Good work."],
-    ["detailed", "Maya Patel checked the stock log twice and flagged a variance."],
+    ["detailed", "Priya Patel checked the stock log twice and flagged a variance."],
     ["negative", "The closing note was hard to follow."],
     ["missing evidence", "Needs better teamwork."],
   ])("%s", async (_label, comment) => {
@@ -44,7 +44,7 @@ describe("coach input and advisory output with a simulated provider", () => {
     const result = await evaluate({ feature: "coach", scores, comment });
     expect(result.data).toEqual(suggestion);
     const [, , instruction, evidence] = vi.mocked(generateStructured).mock.calls[0];
-    expect(evidence).toEqual({ scores, comment: comment.replace("Maya Patel", "[person]") });
+    expect(evidence).toEqual({ scores, comment: comment.replace("Priya Patel", "[person]") });
     expect(instruction).toContain("Never invent");
   });
 });
@@ -97,7 +97,7 @@ describe("Copilot routing with a simulated tool selection", () => {
   it.each([
     ["Who is pending?", "getPendingReviews", "5 of 20"],
     ["What is our completion rate?", "getReviewCompletion", "15 of 20 active employees have a review (75%)"],
-    ["Compare departments.", "getDepartmentStatistics", "Quality Control"],
+    ["Compare departments.", "getDepartmentStatistics", "Engineering & Technical"],
     ["Show team trends.", "getTeamPerformanceSummary", "October 2026"],
     ["Show the history for CP-001.", "getEmployeeReviewHistory", "Recorded reviews for CP-001"],
     ["Show the history for CP-999.", "getEmployeeReviewHistory", "belongs to your team"],

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { currentMonth, shiftMonth } from "@/lib/domain";
@@ -16,16 +16,17 @@ beforeAll(async () => {
   await db.exec(`
     create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth;
-    create table auth.users(id uuid primary key, email text);
+    create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb);
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     grant usage on schema auth to anon, authenticated, service_role;
   `);
-  for (const file of ["20261207182907_workspace.sql", "20261207183230_admin_demo_reset.sql"]) {
-    await db.exec(await readFile(new URL(`../../supabase/migrations/${file}`, import.meta.url), "utf8"));
+  const migrations = new URL("../../supabase/migrations/", import.meta.url);
+  for (const file of (await readdir(migrations)).filter((name) => name.endsWith(".sql")).sort()) {
+    await db.exec(await readFile(new URL(file, migrations), "utf8"));
   }
   await db.exec(`
-    insert into auth.users values ('${manager}','manager@crystalpeople.example'), ('${secondManager}','other@crystalpeople.example'),
+    insert into auth.users(id,email) values ('${manager}','manager@crystalpeople.example'), ('${secondManager}','other@crystalpeople.example'),
       ('${firstEmployee}','cp-001@crystalpeople.example'), ('${secondEmployee}','cp-002@crystalpeople.example');
     insert into public.profiles (id, full_name, role) values ('${manager}','Manager One','manager'), ('${secondManager}','Manager Two','manager'),
       ('${firstEmployee}','Employee One','employee'), ('${secondEmployee}','Employee Two','employee');

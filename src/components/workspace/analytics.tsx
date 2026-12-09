@@ -5,6 +5,7 @@ import { MonthSelect } from "@/components/layout/filters";
 import { PageHeading, Metric, Empty } from "@/components/ui/common";
 import { Button } from "@/components/ui/button";
 import { PerformanceChart } from "@/components/ui/performance-chart";
+import { DepartmentLabel } from "@/components/ui/department-icon";
 import { DepartmentFilter, SheetsPanel, type SyncStatus } from "./report-actions";
 
 export function Analytics({ employees, reviews, month, latest, department, sheetHref, lastSync, sample }: {
@@ -40,8 +41,8 @@ export function Analytics({ employees, reviews, month, latest, department, sheet
     </div>
     <section className="card directory">
       <div className="section-header"><div><h2>Department comparison</h2><p>Completion and average scores for the selected month</p></div></div>
-      <div className="table-scroll comparison"><table><thead><tr><th>Department</th><th>Completion</th><th>Output quality</th><th>Attendance</th><th>Teamwork</th><th>Overall</th></tr></thead>
-        <tbody>{departmentStats(scoped, reviews, month).map((row) => <tr key={row.department}><th scope="row">{row.department}</th>
+      <div className="table-scroll comparison" tabIndex={0} role="region" aria-label="Department comparison table"><table><thead><tr><th>Department</th><th>Completion</th><th>Output quality</th><th>Attendance</th><th>Teamwork</th><th>Overall</th></tr></thead>
+        <tbody>{departmentStats(scoped, reviews, month).map((row) => <tr key={row.department}><th scope="row"><DepartmentLabel department={row.department} /></th>
           <td>{row.completed.length}/{row.total} · {row.percent}%</td><td>{row.output_quality?.toFixed(2) ?? "—"}</td>
           <td>{row.attendance?.toFixed(2) ?? "—"}</td><td>{row.teamwork?.toFixed(2) ?? "—"}</td><td>{row.average?.toFixed(2) ?? "—"}</td></tr>)}</tbody>
       </table></div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Send, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowRight, LoaderCircle, Send, Sparkles, Trash2, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { PageHeading } from "@/components/ui/common";
 import { Button } from "@/components/ui/button";
@@ -59,7 +59,7 @@ export function Copilot({ month, latest, sample, floating = false }: { month: st
   const chat = <section className={floating ? "copilot" : "card copilot"}>
       <div ref={log} className="chat-log" aria-live="polite">
         {!turns.length && <div className="chat-welcome"><span className="metric-icon tone-purple"><Sparkles size={25} /></span><h2>What would you like to know?</h2>
-          <p>{sample ? "Sign in to a configured workspace to ask Copilot about authorized review records." : floating ? "Ask about your team’s recorded reviews." : "Copilot uses your team’s recorded reviews. Select a month or try one of these questions."}</p>
+          <p>{sample ? "Sign in to ask Copilot about the reviews you can access." : floating ? "Ask about your team’s recorded reviews." : "Select a month to ask about completion, department scores or an employee’s review history."}</p>
           {sample ? <div className="inline-actions"><Button asChild><Link href="/login">Sign in <ArrowRight size={16} /></Link></Button><Button asChild variant="outline"><Link href="/sample/analytics">View sample reports</Link></Button></div>
             : <div className="chat-prompts">{questions.map((item) => <Button key={item} variant="outline" onClick={() => void send(item)}>{item} <ArrowRight size={15} /></Button>)}</div>}
         </div>}
@@ -74,7 +74,7 @@ export function Copilot({ month, latest, sample, floating = false }: { month: st
       </div>
       {!sample && <form className="chat-form" onSubmit={(event) => { event.preventDefault(); void send(question); }}>
         <label className="field"><span className="sr-only">Ask Copilot</span><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask a question about reviews…" maxLength={500} /></label>
-        <Button type="submit" disabled={busy || !question.trim()}><Send size={17} /> Send</Button>
+        <Button type="submit" variant="ai" disabled={busy || !question.trim()}>{busy ? <LoaderCircle size={17} className="spin" /> : <Send size={17} />} Send</Button>
       </form>}
     </section>;
 

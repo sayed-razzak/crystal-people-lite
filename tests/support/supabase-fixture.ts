@@ -15,7 +15,7 @@ const accounts = [
   { profile: sampleManager, email: demoManagerEmail, password: "test-manager-password" },
   { profile: profiles[1], email: demoEmployeeEmail, password: "test-employee-password" },
 ];
-const audit = reviews.map((review) => ({ review_id: review.id, action: "created", created_at: review.updated_at }));
+const audit = reviews.map((review) => ({ review_id: review.id, action: "created", created_at: review.updated_at, source: "workspace" }));
 const sessions = new Map<string, ReturnType<typeof accountUser>>();
 
 function accountUser(account: (typeof accounts)[number]) {
@@ -115,7 +115,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       const date = new Date().toISOString();
       const row = { ...draft, id: randomUUID(), created_at: date, updated_at: date };
       reviews.push(row);
-      audit.push({ review_id: row.id, action: "created", created_at: date });
+      audit.push({ review_id: row.id, action: "created", created_at: date, source: "workspace" });
       rows = [row];
     } else if (method === "PATCH") {
       if (!manager) return send(res, 403, { code: "42501" });
@@ -123,7 +123,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       const updates = await read(req);
       for (const row of rows as Review[]) {
         Object.assign(row, updates, { updated_at: new Date().toISOString() });
-        audit.push({ review_id: row.id, action: "updated", created_at: row.updated_at });
+        audit.push({ review_id: row.id, action: "updated", created_at: row.updated_at, source: "workspace" });
       }
     } else rows = filter(reviews.filter(allow), url);
   }

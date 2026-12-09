@@ -3,13 +3,28 @@
 ## 1. Supabase
 
 1. Create a dedicated [Supabase Free project](https://supabase.com/pricing) for fictional assessment data. Disable public user sign-ups in Authentication settings.
-2. Apply the two SQL files in [supabase/migrations](../supabase/migrations) in timestamp order using the SQL Editor, or link the project and use the CLI if you manage migrations through it.
+2. Apply the SQL files in [supabase/migrations](../supabase/migrations) in timestamp order using the SQL Editor, or link the project and use the CLI if you manage migrations through it.
 3. Copy `.env.example` to `.env.local`. Set the project URL, publishable key and the setup-only `SUPABASE_SECRET_KEY` from Project Settings → API Keys. The seeder also accepts the legacy `SUPABASE_SERVICE_ROLE_KEY`. Set two distinct randomly generated demo passwords of at least 16 characters.
-4. Run `npm ci` and `npm run seed`. The command creates one manager, 20 employee accounts and six departments. It seeds 120 historical reviews plus 15 in the configured demonstration month. Other employee accounts receive random passwords. The default employee button signs in as Maya Patel (CP-001).
+4. Run `npm ci` and `npm run seed`. A fresh seed creates Rajesh Malhotra, 20 employee accounts, seven departments and 135 fictional reviews. The employee demo button signs in as Aarav Sharma (CP-001). Other employee accounts receive random passwords.
 5. Record the printed manager Auth user ID for Sheets. Verify the application with `npm run dev`. Keep the setup key in the administrator's private environment for future maintenance.
 6. In Supabase Auth URL configuration, set the site URL to the final Vercel origin. Add `http://localhost:3000` if needed for local development. The current password flow has no OAuth callback or public sign-up.
 
 To restore only the fictional review dataset, add `DEMO_RESET_CONFIRM=crystal-people-demo` to the administrator's local environment and run `npm run seed -- --reset`. This intentionally removes existing review changes and review audit entries for the seeded roster. Select the intended Supabase project before running the command, then remove the confirmation variable. Ordinary visits never reset data.
+
+### Update an existing demo workspace
+
+1. Verify that the linked project and `.env.local` point to the intended fictional workspace. Use its existing `DEMO_REVIEW_MONTH` for the historical feedback match.
+2. For a CLI-managed project, run `npx supabase migration list --remote` and `npx supabase db push --remote --dry-run`. When the only pending migration is [demo personalization](../supabase/migrations/20261209154959_demo_personalization.sql), apply it with `npx supabase db push --remote`. If the project was set up through the SQL Editor, apply that migration once in the editor.
+3. With the administrator key available only in the local environment, preview and apply the update.
+
+   ```sh
+   npm run seed -- --personalize
+   npm run seed -- --personalize --apply
+   ```
+
+The preview verifies the original demo email addresses and assignments, and counts feedback eligible for refresh. The apply step updates the 21 profiles, inserts the seven departments as needed, and refreshes seed feedback that matches the original timestamp, original scores and one of the two known seed comments. UUIDs, staff codes, manager assignments, active flags, passwords and review relationships are preserved. Manager-created reviews and edited feedback are skipped. Existing department rows are retained for any other assignments.
+
+Reopen both demo roles and compare the profiles, directory, timelines and CSV. The next Sheets export refreshes the named reporting rows for its selected month.
 
 ## 2. Free AI providers
 
@@ -27,7 +42,7 @@ To restore only the fictional review dataset, add `DEMO_RESET_CONFIRM=crystal-pe
 
 ## 4. GitHub and Vercel
 
-For the existing assessment, use the Crystal People repository and Vercel project. Keep credentials in local ignored environment files or Vercel’s Environment Variables settings. The `vercel.json` uses Mumbai so application requests run close to the existing Mumbai Supabase project. Choose the matching region if you set up the database elsewhere. The instructions below cover a fresh installation. [Vercel Function regions](https://vercel.com/docs/functions/configuring-functions/region)
+The existing public repository is connected to Vercel. Once authorised to release, apply the database update and push the reviewed commit to `main`, then verify the production deployment and both demo accounts. Keep credentials in local ignored environment files or Vercel’s Environment Variables settings. The `vercel.json` uses Mumbai to run application requests close to the existing Supabase project. Choose the database’s region for a new installation. [Vercel Function regions](https://vercel.com/docs/functions/configuring-functions/region)
 
 1. Create an empty GitHub repository. Review the files listed by `git status`, commit the source, and push to that remote. Keep `.env.local`, service keys and assessment materials out of GitHub.
 2. Import the repo into Vercel as a Next.js project using Node.js 24. Vercel Hobby is for personal, non-commercial use. Confirm that a personal hiring-assessment prototype qualifies before choosing Hobby. Keep the project on an eligible free plan. [Vercel Hobby terms](https://vercel.com/docs/plans/hobby)

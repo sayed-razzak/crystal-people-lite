@@ -11,9 +11,10 @@ const overallLine = { key: "overall", label: "Overall Score", color: "#2563eb" }
 
 export default function PerformancePlot({ data, single }: ChartProps) {
   const series = single ? [overallLine] : dimensions;
-  const values = data.flatMap((row) => series.flatMap(({ key }) => row[key] == null ? [] : [row[key]]));
-  if (!values.length) return <div className="chart-empty">No recorded scores for this period.</div>;
-  return <figure className="chart-figure">
+  if (!data.some((row) => series.some(({ key }) => row[key] != null))) {
+    return <div className="chart-empty">No recorded scores for this period.</div>;
+  }
+  return <figure className="chart-figure" aria-label={single ? "Monthly overall scores on a scale of 1 to 5" : "Monthly rating averages on a scale of 1 to 5"}>
     <div className="chart-legend">{series.map(({ key, label, color }) => <span key={key}><i style={{ background: color }} />{label}</span>)}</div>
     <div className="chart-plot">
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>

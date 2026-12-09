@@ -13,9 +13,12 @@ export const session = cache(async () => {
     throw new AppError(503, "AUTH_UNAVAILABLE", "Sign-in is temporarily unavailable.");
   }
   if (!user.user) return null;
-  const { data, error: profileError } = await db.from("profiles").select("id,full_name,role").eq("id", user.user.id).maybeSingle();
+  const { data, error: profileError } = await db.from("profiles").select("*").eq("id", user.user.id).maybeSingle();
   if (profileError) throw new AppError(503, "DATABASE_UNAVAILABLE", "Could not load your profile.");
-  return data ? { db, profile: data as Profile } : null;
+  if (!data) return null;
+  const { id, full_name, role, designation, department, avatar_key } = data as Profile;
+  const profile: Profile = { id, full_name, role, designation, department, avatar_key };
+  return { db, profile };
 });
 
 export async function pageSession(role: Role) {

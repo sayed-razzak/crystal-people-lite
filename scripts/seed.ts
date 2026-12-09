@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { currentMonth } from "../src/lib/domain";
 import { monthSchema } from "../src/lib/review-validation";
-import { demoEmployeeEmail, demoManagerEmail, makeSampleData, sampleManager } from "../src/lib/sample";
+import { demoEmployeeEmail, demoManagerEmail, demoManager, getEmployeeAvatar } from "../src/lib/demo-roster";
+import { makeSampleData } from "../src/lib/sample";
+import { personalizationInput } from "./demo-personalization";
 
 function required(name: string) {
   const value = process.env[name];
@@ -12,6 +14,11 @@ function required(name: string) {
 
 async function main() {
   const reset = process.argv.includes("--reset");
+  const personalize = process.argv.includes("--personalize");
+  const applyChanges = process.argv.includes("--apply");
+  if ((personalize && reset) || (applyChanges && !personalize)) {
+    throw new Error("Use --personalize on its own, or add --apply to confirm the in-place update.");
+  }
   if (reset && process.env.DEMO_RESET_CONFIRM !== "crystal-people-demo") {
     throw new Error("Set DEMO_RESET_CONFIRM=crystal-people-demo explicitly before running the demo reset.");
   }
@@ -21,11 +28,6 @@ async function main() {
   const db = createClient(url, adminKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const managerPassword = required("DEMO_MANAGER_PASSWORD");
-  const employeePassword = required("DEMO_EMPLOYEE_PASSWORD");
-  if (managerPassword.length < 16 || employeePassword.length < 16 || managerPassword === employeePassword) {
-    throw new Error("Configure two distinct demo passwords of at least 16 characters.");
-  }
   const month = monthSchema.parse(process.env.DEMO_REVIEW_MONTH || currentMonth());
   if (month > currentMonth() || month < "2000-07-01") throw new Error("Choose a demo month between July 2000 and the current review month.");
   const fixture = makeSampleData(month);
@@ -36,7 +38,24 @@ async function main() {
     for (const user of data.users) if (user.email) existing.set(user.email.toLowerCase(), user.id);
     if (data.users.length < 100) break;
   }
-  async function userId(email: string, password?: string) {
+
+  if (personalize) {
+    const manager = existing.get(demoManagerEmail);
+    if (!manager) throw new Error("The existing demo manager is missing. Check the project or run a fresh seed.");
+    const { data, error } = await db.rpc("personalize_demo_workspace", {
+      demo_manager: manager, ...personalizationInput(month), apply_changes: applyChanges,
+    });
+    if (error) throw new Error(`Demo personalization failed (${error.code}). Confirm the project, migration and demo roster.`);
+    console.log(`${applyChanges ? "Updated" : "Previewed"} ${data.matched_profiles} demo profiles through ${month.slice(0, 7)}. ${data.eligible_reviews} untouched reviews matched, ${data.updated_reviews} refreshed.`);
+    return;
+  }
+
+  const managerPassword = required("DEMO_MANAGER_PASSWORD");
+  const employeePassword = required("DEMO_EMPLOYEE_PASSWORD");
+  if (managerPassword.length < 16 || employeePassword.length < 16 || managerPassword === employeePassword) {
+    throw new Error("Configure two distinct demo passwords of at least 16 characters.");
+  }
+  async function userId(email: string, fullName: string, password?: string) {
     const id = existing.get(email);
     if (id) {
       if (password) {
@@ -46,27 +65,28 @@ async function main() {
       return id;
     }
     const { data, error } = await db.auth.admin.createUser({
-      email, password: password ?? randomBytes(32).toString("base64url"), email_confirm: true,
+      email, password: password ?? randomBytes(32).toString("base64url"), email_confirm: true, user_metadata: { full_name: fullName },
     });
     if (error || !data.user) throw new Error(`Unable to create demo account ${email}`);
     return data.user.id;
   }
-  const manager = await userId(demoManagerEmail, managerPassword);
+  const manager = await userId(demoManagerEmail, demoManager.full_name, managerPassword);
   const staff = [];
   for (const employee of fixture.employees) {
     const email = employee.employee_code.toLowerCase() + "@crystalpeople.example";
-    staff.push({ employee, profileId: await userId(email, email === demoEmployeeEmail ? employeePassword : undefined) });
+    staff.push({ employee, profileId: await userId(email, employee.full_name, email === demoEmployeeEmail ? employeePassword : undefined) });
   }
   const departments = [...new Set(staff.map(({ employee }) => employee.department))].map((name) => ({ name }));
   const profiles = [
-    { id: manager, full_name: sampleManager.full_name, role: "manager" },
-    ...staff.map(({ employee, profileId }) => ({ id: profileId, full_name: employee.full_name, role: "employee" })),
+    { id: manager, role: "manager", ...demoManager },
+    ...staff.map(({ employee, profileId }) => ({
+      id: profileId, full_name: employee.full_name, role: "employee", avatar_key: getEmployeeAvatar(employee.employee_code),
+    })),
   ];
-  const [profileResult, departmentResult] = await Promise.all([
-    db.from("profiles").upsert(profiles),
-    db.from("departments").upsert(departments, { onConflict: "name" }).select("id,name"),
-  ]);
-  if (profileResult.error || departmentResult.error) throw new Error("Could not seed profiles and departments. Apply the database migrations first.");
+  const departmentResult = await db.from("departments").upsert(departments, { onConflict: "name" }).select("id,name");
+  if (departmentResult.error) throw new Error("Could not seed departments. Apply the database migrations first.");
+  const profileResult = await db.from("profiles").upsert(profiles);
+  if (profileResult.error) throw new Error("Could not seed profiles. Apply the database migrations first.");
   const departmentIds = new Map(departmentResult.data.map(({ id, name }) => [name, id]));
   const { data: roster, error: rosterError } = await db.from("employees").upsert(staff.map(({ employee, profileId }) => ({
     employee_code: employee.employee_code, profile_id: profileId, department_id: departmentIds.get(employee.department),
@@ -85,7 +105,7 @@ async function main() {
     : await db.from("monthly_reviews").upsert(reviews, { onConflict: "employee_id,review_month", ignoreDuplicates: true });
   if (result.error) throw new Error(`Could not ${reset ? "reset" : "seed"} the review dataset (${result.error.code}).`);
   console.log(`Demo workspace ready. Seed scope: 20 employees and 135 review records through ${month.slice(0, 7)}.`);
-  console.log(`Manager Auth user ID: ${manager}\nEmployee demo account: ${demoEmployeeEmail} (Maya Patel)`);
+  console.log(`Manager Auth user ID: ${manager}\nEmployee demo account: ${demoEmployeeEmail} (${fixture.employees[0].full_name})`);
 }
 
 main().catch((error: unknown) => { console.error(error instanceof Error ? error.message : "Demo seed failed."); process.exitCode = 1; });

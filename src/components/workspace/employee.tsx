@@ -1,9 +1,12 @@
 import Link from "next/link";
-import { ArrowLeft, ClipboardCheck, Target, TrendingUp } from "lucide-react";
+import { ArrowLeft, CalendarDays, ClipboardCheck, Target, TrendingUp } from "lucide-react";
 import { dimensions, dateLabel, monthLabel, overall, shiftMonth, type Employee, type Review } from "@/lib/domain";
-import { Avatar, Badge, Empty, Metric, PageHeading } from "@/components/ui/common";
+import { Badge, Empty, Metric, PageHeading } from "@/components/ui/common";
 import { Button } from "@/components/ui/button";
 import { PerformanceChart } from "@/components/ui/performance-chart";
+import { EntranceMotion } from "@/components/ui/entrance-motion";
+import { DashboardGreeting } from "./dashboard-greeting";
+import { EmployeeProfileCard } from "./employee-profile-card";
 import { Insights } from "./insights";
 import { reviewUrl } from "./dashboard";
 
@@ -21,15 +24,16 @@ export function EmployeePerformance({ employee, reviews, manager, sample, month,
   }) : [];
   return <>
     {manager && <Link href={`${base}/employees?month=${month.slice(0, 7)}`} className="back-link"><ArrowLeft size={16} /> Back to employees</Link>}
-    <PageHeading title={manager ? employee.full_name : `Your performance, ${employee.full_name.split(" ")[0]}`}
-      description={manager ? `${employee.employee_code} · ${employee.designation}` : "See your monthly scores, manager feedback, and progress over time."}>
+    <PageHeading title={manager ? "Employee profile" : "My performance"}>
       {manager && (employee.is_active || current) && <Button asChild><Link href={reviewUrl(base, employee.id, month)}>{current ? "View review" : "Start review"}</Link></Button>}
     </PageHeading>
-    <section className="card employee-banner">
-      <Avatar name={employee.full_name} tone={2} /><div><h2>{employee.full_name}</h2><p>{employee.department} · {employee.designation}</p></div>
-      {manager ? <Badge tone={current ? "green" : "amber"}>{monthLabel(month)} · {current ? "Completed" : employee.is_active ? "Pending" : "Inactive"}</Badge>
+    {!manager && <section className="cycle-card employee-welcome">
+      <DashboardGreeting name={employee.full_name}>Review your recent feedback and track your progress.</DashboardGreeting>
+    </section>}
+    <EmployeeProfileCard employee={employee}>
+      {manager ? <Badge tone={current ? "green" : employee.is_active ? "amber" : "neutral"}>{monthLabel(month)} · {current ? "Completed" : employee.is_active ? "Pending" : "Inactive"}</Badge>
         : latest && <Badge tone="blue">Latest review · {monthLabel(latest.review_month)}</Badge>}
-    </section>
+    </EmployeeProfileCard>
     <div className="metrics-grid three">
       <Metric icon={Target} tone="blue" label="Latest overall score" value={latest ? <>{overall(latest).toFixed(2)} <small>/ 5</small></> : "—"}>{latest ? monthLabel(latest.review_month) : "No reviews recorded yet"}</Metric>
       <Metric icon={ClipboardCheck} tone="green" label="Reviews received" value={reviews.length}>Recorded monthly reviews</Metric>
@@ -48,7 +52,10 @@ export function EmployeePerformance({ employee, reviews, manager, sample, month,
         <div className="timeline-heading"><div><h3>{monthLabel(review.review_month)}</h3><time dateTime={review.created_at}>Reviewed {dateLabel(review.created_at)}</time></div><Badge tone="blue">{overall(review).toFixed(2)} / 5 overall</Badge></div>
         <dl className="score-chips">{dimensions.map(({ key, label }) => <div key={key}><dt>{label}</dt><dd>{review[key]} / 5</dd></div>)}</dl>
         <p className="feedback">{review.comment}</p>
-      </li>)}</ol> : <Empty title="No previous reviews">Submitted reviews will appear here when they are available.</Empty>}
+      </li>)}</ol> : <Empty icon={CalendarDays} title={manager ? "No reviews recorded" : "Your performance journey starts here"}>
+        {manager ? "Monthly reviews will appear here after submission." : "Your monthly reviews and manager feedback will appear here once available."}
+      </Empty>}
     </section>
+    {!manager && !sample && <EntranceMotion scope="employee" />}
   </>;
 }

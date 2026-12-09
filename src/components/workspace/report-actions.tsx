@@ -2,17 +2,19 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, ExternalLink, RefreshCw, Sheet } from "lucide-react";
+import { ChevronDown, ExternalLink, Filter, RefreshCw, Sheet } from "lucide-react";
 import { Popover } from "radix-ui";
-import { monthLabel } from "@/lib/domain";
+import { dateTimeLabel, monthLabel } from "@/lib/domain";
 import { feedbackMessage, requestJson } from "@/lib/client-api";
-import { Badge } from "@/components/ui/common";
+import { Badge, Notice } from "@/components/ui/common";
 import { Button } from "@/components/ui/button";
+import { DepartmentIcon } from "@/components/ui/department-icon";
 
 export function DepartmentFilter({ departments, value }: { departments: string[]; value: string }) {
   const params = useSearchParams();
   const router = useRouter();
-  return <label className="select-shell"><span className="sr-only">Report department</span>
+  return <label className="select-shell">{value ? <DepartmentIcon department={value} /> : <Filter size={15} aria-hidden="true" />}
+    <span className="sr-only">Report department</span>
     <select value={value} onChange={(event) => {
       const next = new URLSearchParams(params.toString());
       if (event.target.value) next.set("department", event.target.value);
@@ -23,8 +25,6 @@ export function DepartmentFilter({ departments, value }: { departments: string[]
 }
 
 export type SyncStatus = { report_month: string; created_at: string; records_synced: number };
-const syncTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
-
 export function SheetsPanel({ month, href, last, sample }: { month: string; href?: string; last?: SyncStatus; sample: boolean }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -46,11 +46,11 @@ export function SheetsPanel({ month, href, last, sample }: { month: string; href
     <Popover.Portal>
       <Popover.Content className="card form-card sheets-panel" align="end" sideOffset={8} collisionPadding={12} aria-label="Google Sheets">
         <div className="section-header"><div><h2>Google Sheets</h2><p>Replace the three reporting tabs with a snapshot of the selected month across your team.</p></div><Badge tone={href ? "green" : "neutral"}>{href ? "Configured" : sample ? "Sample workspace" : "Setup required"}</Badge></div>
-        <p className="muted">{href ? synced ? <>Last exported {monthLabel(synced.report_month)} · {synced.records_synced} reviews · <time dateTime={synced.created_at}>{syncTime.format(new Date(synced.created_at))} UTC</time></> : "No successful synchronization recorded yet." : sample ? "Sign in to a configured workspace to synchronize reports." : "CSV exports are available while the spreadsheet connection is set up."}</p>
+        <p className="muted">{href ? synced ? <>Last exported {monthLabel(synced.report_month)} · {synced.records_synced} reviews · <time dateTime={synced.created_at}>{dateTimeLabel(synced.created_at)}</time></> : "No successful synchronisation recorded yet." : sample ? "Sign in to a configured workspace to synchronise reports." : "CSV exports are available while the spreadsheet connection is set up."}</p>
         {href && <div className="inline-actions"><Button variant="outline" onClick={() => void synchronize()} disabled={busy}><RefreshCw size={16} className={busy ? "spin" : ""} />{busy ? "Syncing…" : "Sync to Google Sheets"}</Button>
           <Button asChild variant="ghost"><a href={href} target="_blank" rel="noreferrer">Open spreadsheet <ExternalLink size={15} /></a></Button></div>}
-        {message && <p className="notice success" role="status">{message}</p>}
-        {error && <p className="notice error" role="alert">{error}</p>}
+        {message && <Notice tone="success">{message}</Notice>}
+        {error && <Notice tone="error"><strong>Unable to synchronise your report</strong><p>{error}</p></Notice>}
       </Popover.Content>
     </Popover.Portal>
   </Popover.Root>;

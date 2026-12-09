@@ -13,7 +13,10 @@ export const ratingLabels = [
 
 export type Scores = z.infer<typeof scoresSchema>;
 export type Role = "manager" | "employee";
-export type Profile = { id: string; full_name: string; role: Role };
+export type Profile = {
+  id: string; full_name: string; role: Role;
+  designation?: string | null; department?: string | null; avatar_key?: string | null;
+};
 export type Employee = {
   id: string; profile_id: string; employee_code: string; full_name: string;
   department: string; designation: string; is_active: boolean;
@@ -25,10 +28,20 @@ export type ReviewScore = Scores & Pick<Review, "id" | "employee_id" | "review_m
 export type ReviewActivity = { review_id: string; action: "created" | "updated"; created_at: string };
 export type Query = Record<string, string | string[] | undefined>;
 
-export function currentMonth() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit",
-  }).format(new Date()) + "-01";
+const businessTimeZone = "Asia/Kolkata";
+const shortDate = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: businessTimeZone });
+const longDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "full", timeZone: businessTimeZone });
+const shortTime = new Intl.DateTimeFormat("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: businessTimeZone });
+const businessHour = new Intl.DateTimeFormat("en-IN", { hour: "numeric", hourCycle: "h23", timeZone: businessTimeZone });
+const businessMonth = new Intl.DateTimeFormat("en-IN", { year: "numeric", month: "2-digit", timeZone: businessTimeZone });
+const shortMonth = new Intl.DateTimeFormat("en-IN", { month: "short", timeZone: "UTC" });
+const longMonth = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+
+export function currentMonth(date = new Date()) {
+  const parts = businessMonth.formatToParts(date);
+  const year = parts.find(({ type }) => type === "year")!.value;
+  const month = parts.find(({ type }) => type === "month")!.value;
+  return `${year}-${month}-01`;
 }
 
 export function shiftMonth(month: string, offset: number) {
@@ -38,17 +51,23 @@ export function shiftMonth(month: string, offset: number) {
 }
 
 export function monthLabel(month: string, short = false) {
-  return new Intl.DateTimeFormat("en", { month: short ? "short" : "long", year: short ? undefined : "numeric", timeZone: "UTC" }).format(new Date(month + "T00:00:00Z"));
+  return (short ? shortMonth : longMonth).format(new Date(month + "T00:00:00Z"));
 }
 
 export function dateLabel(value: string) {
-  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(value));
+  return shortDate.format(new Date(value));
+}
+
+export function dateTimeLabel(value: string) {
+  return `${dateLabel(value)} · ${shortTime.format(new Date(value)).toUpperCase()} IST`;
+}
+
+export function dashboardWelcome(fullName: string, date: Date) {
+  const hour = Number(businessHour.format(date));
+  const partOfDay = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+  return { greeting: `Good ${partOfDay}, ${fullName.trim().split(/\s+/)[0]}!`, date: longDate.format(date) };
 }
 
 export function overall(scores: Scores) {
   return (scores.output_quality + scores.attendance + scores.teamwork) / 3;
-}
-
-export function initials(name: string) {
-  return name.split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join("").toUpperCase();
 }

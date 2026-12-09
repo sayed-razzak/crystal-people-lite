@@ -9,6 +9,7 @@ test-results/
 .env*
 !.env.example
 .vercel/
+supabase/.temp/
 next-env.d.ts
 service-account*.json
 *[Aa]ssessment*.pdf

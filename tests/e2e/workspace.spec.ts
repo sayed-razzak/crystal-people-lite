@@ -30,7 +30,7 @@ test("overview cards show the employee lists behind their counts", async ({ page
 test("manager can ask Copilot from the dashboard at a mobile width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 720 });
   await page.goto("/login");
-  await expect(page.getByRole("img", { name: "Crystal", exact: true })).toBeVisible();
+  await expect(page.locator(".login-mobile-brand img")).toHaveAttribute("src", /\/crystal-logo\.webp$/);
   await page.getByRole("button", { name: "Explore as Manager" }).click();
   const month = shiftMonth(currentMonth(), -1);
   await page.getByLabel("Review month").selectOption(month);
@@ -68,9 +68,10 @@ test("manager submits and edits a review that the employee can read after refres
   await expect(page.getByRole("alert").filter({ hasText: "Check your email and password" })).toBeVisible();
   await page.getByRole("button", { name: "Explore as Manager" }).click();
   await expect(page.getByRole("heading", { name: "Team overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Good .*Rajesh/ })).toBeVisible();
   await expect(page.locator(".activity-card").getByRole("list")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Reviews completed" }).locator("..").locator("..")).toContainText("15");
-  await page.getByRole("link", { name: "Start review for Maya Patel" }).click();
+  await page.getByRole("link", { name: "Start review for Aarav Sharma" }).click();
   await expect(page.getByRole("heading", { name: "Performance ratings" })).toBeVisible();
   await expect(page.locator('input[type="radio"]:checked')).toHaveCount(0);
   await page.getByRole("group", { name: "Output Quality" }).getByRole("radio", { name: /4 —/ }).check();
@@ -99,6 +100,7 @@ test("manager submits and edits a review that the employee can read after refres
   await feedback.fill(comment);
   await page.getByRole("button", { name: "Submit review" }).click();
   await expect(page.getByRole("status")).toContainText("Review submitted successfully");
+  await expect(page.getByRole("region", { name: "Review submitted successfully" })).toBeFocused();
   await page.getByRole("link", { name: "Return to dashboard" }).click();
   await expect(page.getByRole("heading", { name: "Reviews completed" }).locator("..").locator("..")).toContainText("16");
   await page.reload();
@@ -113,6 +115,9 @@ test("manager submits and edits a review that the employee can read after refres
   await page.getByRole("textbox", { name: "Manager feedback" }).fill(edited);
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toContainText("Review updated successfully");
+  await page.getByRole("button", { name: "View saved review" }).click();
+  await expect(page.getByRole("button", { name: "Edit review" })).toBeVisible();
+  await expect(page.getByText(edited, { exact: true })).toBeVisible();
   await page.goto("/manager/analytics");
   const exportActions = page.getByRole("group", { name: "Report exports" });
   const sheetsButton = exportActions.getByRole("button", { name: "Google Sheets" });
@@ -128,7 +133,8 @@ test("manager submits and edits a review that the employee can read after refres
 
   await signOut(page);
   await page.getByRole("button", { name: "Explore as Employee" }).click();
-  await expect(page.getByRole("heading", { name: "Your performance, Maya" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My performance" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Good .*Aarav/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ask Copilot" })).toHaveCount(0);
   await expect(page.getByText(edited, { exact: true })).toBeVisible();
   await page.goto("/manager/employees/CP-002");
@@ -142,13 +148,66 @@ test("manager submits and edits a review that the employee can read after refres
 test("a past reporting period follows the manager from directory to employee history", async ({ page }) => {
   const past = shiftMonth(currentMonth(), -2);
   await page.goto(`/sample/employees?month=${past.slice(0, 7)}`);
-  const row = page.getByRole("row").filter({ hasText: "Maya Patel" });
+  const row = page.getByRole("row").filter({ hasText: "Aarav Sharma" });
   await expect(row.locator(".score-month")).toHaveText(monthLabel(past));
-  await row.getByRole("link", { name: "Maya Patel" }).click();
+  await row.getByRole("link", { name: "Aarav Sharma" }).click();
   await expect(page.locator(".timeline h3").first()).toHaveText(monthLabel(past));
   await page.getByRole("link", { name: "View review" }).click();
   await expect(page.getByRole("table", { name: "Rating comparison with the previous month" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Submit review" })).toHaveCount(0);
+});
+
+test("portraits match across profiles and directory filters work with reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/sample/dashboard");
+  await expect(page.getByRole("heading", { name: /Good .*Rajesh/ })).toBeVisible();
+  await expect(page.locator(".desktop-sidebar .profile-avatar")).toHaveAttribute("src", /\/avatars\/rajesh-malhotra\.svg$/);
+  expect(await page.locator(".cycle-card").evaluate((node) => getComputedStyle(node).animationName)).toBe("none");
+  await page.getByRole("link", { name: "Employees", exact: true }).click();
+  const filter = page.getByRole("combobox", { name: "Department", exact: true });
+  await expect(filter.locator("option")).toHaveCount(8);
+  await filter.selectOption("Operations & Supply Chain");
+  await expect(page.getByText("6 of 20 employees")).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "Aarav Sharma" });
+  await expect(row.locator(".profile-avatar")).toHaveAttribute("src", /\/avatars\/aarav-sharma\.svg$/);
+  await page.getByRole("textbox", { name: "Search employees" }).fill("No matching staff");
+  await expect(page.getByRole("heading", { name: "No matching employees" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByText("20 of 20 employees")).toBeVisible();
+  await row.getByRole("link", { name: "Aarav Sharma" }).click();
+  const portrait = page.locator(".employee-banner .profile-avatar");
+  await expect(portrait).toHaveAttribute("src", /\/avatars\/aarav-sharma\.svg$/);
+  await expect.poll(() => portrait.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+});
+
+test("the sign-in entrance plays once and keeps the demo actions available", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Explore as Manager" })).toBeEnabled();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("crystal-entrance-sign-in"))).toBe("1");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Explore as Manager" })).toBeEnabled();
+  await expect(page.locator("main")).not.toHaveAttribute("data-entrance", "sign-in");
+});
+
+test("the branded loader is visible during sign-in and clears when the workspace opens", async ({ page }) => {
+  const auth = Promise.withResolvers<void>();
+  await page.route("**/api/auth", async (route) => {
+    await auth.promise;
+    await route.continue();
+  }, { times: 1 });
+  await page.goto("/login");
+  const loader = page.getByRole("status", { name: "Signing in to Crystal People" });
+  await expect(loader).toHaveCount(0);
+  try {
+    await page.getByRole("button", { name: "Explore as Manager" }).click();
+    await expect(loader).toBeVisible();
+    await expect(loader.getByText("Better feedback. Stronger teams.")).toBeVisible();
+  } finally {
+    auth.resolve();
+  }
+  await expect(page).toHaveURL(/\/manager\/dashboard/);
+  await expect(loader).toHaveCount(0);
 });
 
 for (const width of [320, 360, 390, 768, 1024, 1280, 1440, 1920]) {
@@ -200,7 +259,7 @@ for (const width of [320, 360, 390, 768, 1024, 1280, 1440, 1920]) {
       await expect(page.getByRole("heading", { name: "Employees", exact: true })).toBeVisible();
       await expect(nav).toHaveCount(0);
       await page.getByRole("textbox", { name: "Search employees" }).fill("CP-001");
-      await expect(page.getByRole("link", { name: "Maya Patel", exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Aarav Sharma", exact: true })).toBeVisible();
     }
     expect(pageErrors).toEqual([]);
   });

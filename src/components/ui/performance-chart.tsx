@@ -5,5 +5,5 @@ import type { ChartProps } from "./performance-plot";
 
 export const PerformanceChart = dynamic<ChartProps>(() => import("./performance-plot"), {
   ssr: false,
-  loading: () => <div className="plot-placeholder" aria-label="Loading performance chart" />,
+  loading: () => <div className="plot-placeholder" role="status" aria-label="Loading performance chart"><i /><i /><i /></div>,
 });

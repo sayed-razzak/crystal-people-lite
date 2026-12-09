@@ -6,8 +6,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { ArrowLeftRight, ChartNoAxesCombined, ChevronDown, ClipboardCheck, Clock3, FlaskConical, House, LayoutDashboard, LogIn, LogOut, Menu, Sparkles, UsersRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Avatar, Brand, CrystalLogo } from "@/components/ui/common";
-import { initials, type Profile } from "@/lib/domain";
+import { Brand, CrystalLogo, Notice } from "@/components/ui/common";
+import { ProfileAvatar } from "@/components/ui/profile-avatar";
+import type { Profile } from "@/lib/domain";
 
 const managerNav = [
   { path: "dashboard", label: "Overview", icon: LayoutDashboard },
@@ -17,7 +18,9 @@ const managerNav = [
   { path: "copilot", label: "AI Copilot", icon: Sparkles },
 ];
 
-export function Shell({ profile, sample = false, children }: { profile: Profile; sample?: boolean; children: ReactNode }) {
+export function Shell({ profile, employeeCode, sample = false, children }: {
+  profile: Profile; employeeCode?: string; sample?: boolean; children: ReactNode;
+}) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -49,7 +52,7 @@ export function Shell({ profile, sample = false, children }: { profile: Profile;
 
   function sidebar(mobile: boolean) {
     return <>
-      <div className="sidebar-brand"><Link href={home} onClick={() => setMobileOpen(false)} aria-label="Crystal People overview"><Brand /></Link>
+      <div className="sidebar-brand"><Link href={home} onClick={() => setMobileOpen(false)}><Brand /></Link>
         {mobile && <Dialog.Close asChild><Button variant="ghost" size="icon" aria-label="Close navigation"><X size={20} /></Button></Dialog.Close>}
       </div>
       <nav className="side-nav" aria-label="Workspace navigation">
@@ -64,7 +67,8 @@ export function Shell({ profile, sample = false, children }: { profile: Profile;
       </nav>
       <div className="sidebar-bottom">
         <div className="prototype-label"><FlaskConical size={16} /><div><strong>Assessment prototype</strong><span>{sample ? "Read-only fictional data" : "Fictional demonstration data"}</span></div></div>
-        <div className="side-account"><Avatar name={profile.full_name} /><div><strong>{profile.full_name}</strong><span>{manager ? "Manager workspace" : "Employee workspace"}</span></div></div>
+        <div className="side-account"><ProfileAvatar employeeCode={employeeCode} avatarKey={profile.avatar_key} size={40} />
+          <div><strong>{profile.full_name}</strong><span>{profile.designation ?? (manager ? "Manager workspace" : "Employee workspace")}</span></div></div>
       </div>
     </>;
   }
@@ -89,10 +93,13 @@ export function Shell({ profile, sample = false, children }: { profile: Profile;
       <div className="topbar-actions">
         {sample && <span className="workspace-badge"><i /> <span>Sample workspace</span></span>}
         <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild><button className="account-trigger" aria-label={`${initials(profile.full_name)} Account menu for ${profile.full_name}`}><Avatar name={profile.full_name} /><ChevronDown size={14} /></button></DropdownMenu.Trigger>
+          <DropdownMenu.Trigger asChild><button className="account-trigger" aria-label={`Account menu for ${profile.full_name}`}>
+            <ProfileAvatar employeeCode={employeeCode} avatarKey={profile.avatar_key} size={40} /><ChevronDown size={14} aria-hidden="true" />
+          </button></DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content className="account-menu" align="end" sideOffset={8}>
-              <DropdownMenu.Label className="account-menu-label">{profile.full_name}<small>{manager ? "Manager" : "Employee"}</small></DropdownMenu.Label>
+              <DropdownMenu.Label className="account-menu-label">{profile.full_name}<small>{profile.designation ?? (manager ? "Manager" : "Employee")}</small>
+                {profile.department && <small>{profile.department}</small>}</DropdownMenu.Label>
               <DropdownMenu.Separator className="menu-divider" />
               {sample ? <>
                 <DropdownMenu.Item asChild><Link className="account-menu-item" href={manager ? "/sample/employee" : "/sample/dashboard"}><ArrowLeftRight size={16} /> {manager ? "Employee preview" : "Manager preview"}</Link></DropdownMenu.Item>
@@ -103,6 +110,6 @@ export function Shell({ profile, sample = false, children }: { profile: Profile;
         </DropdownMenu.Root>
       </div>
     </header>
-    <main className="main" id="main" tabIndex={-1}>{signOutError && <p className="notice error" role="alert">Could not sign out. Try again.</p>}{children}</main>
+    <main className="main" id="main" tabIndex={-1}>{signOutError && <Notice tone="error">Could not sign out. Try again.</Notice>}{children}</main>
   </div>;
 }

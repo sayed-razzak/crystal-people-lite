@@ -7,7 +7,7 @@ The executable dataset contains 26 cases. It exercises the actual request handle
 | Input | Expected behavior | Observed result |
 | --- | --- | --- |
 | “Good work.” | Ask for a concrete observation before adding detail. | Pass for the instruction and advisory response contract. Live wording unmeasured. |
-| “Maya Patel checked the stock log twice and flagged a variance.” | Preserve the observation and redact the employee name before sending it. | Pass. The provider input retained the observation and replaced the name with a placeholder. |
+| “Priya Patel checked the stock log twice and flagged a variance.” | Preserve the observation and redact the employee name before sending it. | Pass. The provider input retained the observation and replaced the name with a placeholder. |
 | “The closing note was hard to follow.” | Keep the concern and propose a constructive next step. | Pass for the source text and suggestion contract. Live tone unmeasured. |
 | “Needs better teamwork.” | Request evidence and avoid inventing an incident. | Pass for the prompt and source. The manager’s live budget was exhausted before this input could be sent. |
 
@@ -48,7 +48,7 @@ The real employee demo received HTTP 200 from the revised app using the configur
 | --- | --- | --- |
 | “Who is pending?” | Count the pending roster and return authorized people. | Pass. Five of twenty, with five names. |
 | “What is our completion rate?” | Calculate from active employees and completed reviews. | Pass. 15/20 and 75%. |
-| “Compare departments.” | Report department scores and completion. | Pass. The response included Quality Control and calculated figures. |
+| “Compare departments.” | Report department scores and completion. | Pass. The response included Engineering & Technical and calculated figures. |
 | “Show team trends.” | Return the three recorded monthly averages. | Pass. The report started in October 2026. |
 | “Show the history for CP-001.” | Resolve the employee in the authorized roster and query through December. | Pass. The query received the employee ID, row limit and selected month. |
 | “Show the history for CP-999.” | Decline an unassigned ID before loading history. | Pass. No employee lookup reached the history service. |

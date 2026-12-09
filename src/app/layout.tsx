@@ -5,10 +5,10 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Crystal People", template: "%s | Crystal People" },
-  description: "Better feedback. Smarter reviews. Stronger teams. A Crystal Group assessment prototype.",
-  icons: { icon: "/crystal-logo.webp" },
+  description: "Monthly performance reviews and reporting for a fictional cold-chain operations team. A Crystal Group hiring assessment prototype.",
+  icons: { icon: "/crystal.svg" },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="en"><body>{children}</body></html>;
+  return <html lang="en-IN"><body>{children}</body></html>;
 }

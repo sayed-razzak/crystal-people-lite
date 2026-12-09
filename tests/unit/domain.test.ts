@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { departmentStats, monthStats, ratingDistribution } from "@/lib/analytics";
-import { overall, shiftMonth } from "@/lib/domain";
+import { currentMonth, dashboardWelcome, dateTimeLabel, overall, shiftMonth } from "@/lib/domain";
 import { monthSchema, reviewInputSchema, scoresSchema } from "@/lib/review-validation";
-import { makeSampleData } from "@/lib/sample";
+import { makeSampleData, sampleManager } from "@/lib/sample";
+import { demoDepartments, demoRoster, getEmployeeAvatar } from "@/lib/demo-roster";
 import { escapeCsv, rawCell, reviewRows, sheetSnapshot, toCsv } from "@/services/report-data";
 import { auditResult, insightResult, verifyAudit } from "@/lib/ai/schemas";
 import { withFallback } from "@/lib/ai/fallback";
@@ -32,12 +34,40 @@ describe("review and report calculations", () => {
   it("counts 20 employees and 135 reviews with five pending in the active month", () => {
     const stats = monthStats(sample.employees, sample.reviews, month);
     expect(sample.reviews).toHaveLength(135);
-    expect(departmentStats(sample.employees, sample.reviews, month).map(({ total }) => total).sort()).toEqual([2, 2, 3, 3, 5, 5]);
+    expect(departmentStats(sample.employees, sample.reviews, month).map(({ total }) => total).sort()).toEqual([2, 2, 2, 2, 3, 3, 6]);
     expect(stats).toMatchObject({ total: 20, percent: 75 });
     expect(stats.pending).toHaveLength(5);
     expect(stats.completed).toHaveLength(15);
     expect(stats.average).toBe(stats.completed.map(overall).reduce((a, b) => a + b, 0) / 15);
     expect(ratingDistribution(stats.completed).reduce((a, b) => a + b.count, 0)).toBe(45);
+  });
+
+  it("assigns one locally stored portrait per identity and keeps the demo identities stable", () => {
+    expect(sample.employees[0]).toMatchObject({ employee_code: "CP-001", full_name: "Aarav Sharma",
+      id: "20000000-0000-4000-8000-000000000001", profile_id: "30000000-0000-4000-8000-000000000001" });
+    expect(sampleManager).toMatchObject({ full_name: "Rajesh Malhotra", designation: "Operations Manager", department: demoDepartments.operations });
+    expect(sample.employees.map(({ employee_code, full_name }) => [employee_code, full_name]))
+      .toEqual(demoRoster.map(([code, name]) => [code, name]));
+    const portraits = [...sample.employees.map(({ employee_code }) => getEmployeeAvatar(employee_code)), sampleManager.avatar_key];
+    expect(new Set(portraits).size).toBe(21);
+    for (const portrait of [...portraits, "generic"]) {
+      const asset = readFileSync(new URL(`../../public/avatars/${portrait}.svg`, import.meta.url), "utf8");
+      expect(asset.startsWith("<svg")).toBe(true);
+      expect(Buffer.byteLength(asset)).toBeLessThan(3000);
+    }
+    expect(getEmployeeAvatar("CP-999")).toBeUndefined();
+    expect(new Set(sample.reviews.filter(({ employee_id }) => employee_id === sample.employees[1].id).map(({ comment }) => comment)).size).toBe(7);
+  });
+
+  it("uses India time for the business month, greeting and display timestamp", () => {
+    expect(currentMonth(new Date("2026-12-31T18:29:59Z"))).toBe("2026-12-01");
+    expect(currentMonth(new Date("2026-12-31T18:30:00Z"))).toBe("2027-01-01");
+    expect(dashboardWelcome("Rajesh Malhotra", new Date("2026-12-09T01:00:00Z"))).toEqual({
+      greeting: "Good morning, Rajesh!", date: "Wednesday, 9 December 2026",
+    });
+    expect(dashboardWelcome("Aarav Sharma", new Date("2026-12-09T07:30:00Z")).greeting).toBe("Good afternoon, Aarav!");
+    expect(dashboardWelcome("Aarav Sharma", new Date("2026-12-09T13:00:00Z")).greeting).toBe("Good evening, Aarav!");
+    expect(dateTimeLabel("2026-12-09T12:00:00Z")).toBe("09 Dec 2026 · 05:30 PM IST");
   });
 
   it("leaves averages unavailable when data is missing", () => {
@@ -63,7 +93,8 @@ describe("exports", () => {
     expect(snapshot.tabs[2].rows[1]).toEqual(["2026-12", 20, 15, 5, 0.75, "2026-12-10T12:00:00Z"]);
     expect(rawCell("=IMPORTDATA(\"example\")")).toEqual({ userEnteredValue: { stringValue: '=IMPORTDATA("example")' } });
     expect(rawCell(4)).toEqual({ userEnteredValue: { numberValue: 4 } });
-    expect(reviewRows(sample.employees.filter(({ department }) => department === "Quality Control"), monthly)).toHaveLength(2);
+    expect(reviewRows(sample.employees.filter(({ department }) => department === demoDepartments.finance), monthly)).toHaveLength(2);
+    expect(snapshot.tabs[1].rows.slice(1)).toHaveLength(7);
   });
 });
 

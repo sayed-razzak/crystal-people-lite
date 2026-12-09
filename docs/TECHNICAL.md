@@ -15,7 +15,7 @@ flowchart LR
 
 | Table | Responsibility |
 | --- | --- |
-| `profiles` | Maps an Auth user to an application role and display name |
+| `profiles` | Maps an Auth user to an application role and display name, with optional designation, department and portrait key |
 | `departments` | Defines the department names |
 | `employees` | Maps each profile to a department, employee code, designation and manager |
 | `monthly_reviews` | Stores one review per assigned employee and review month |
@@ -27,7 +27,27 @@ Next.js derives identity from Supabase Auth and reads the role from the matching
 
 PostgreSQL validates explicit integer ratings from 1 to 5, nonblank feedback, valid review months, and the unique employee–month pair. A trigger updates the version timestamp and writes the audit record in the same transaction. The edit route uses the version from the displayed review to detect concurrent edits. Audit history stores changed field names without retaining old feedback.
 
-The demo reset RPC is available to the service role and checks all 20 seeded employee accounts and the demo manager before atomically restoring their reviews. Normal seeding skips review records that already exist. It leaves existing manager edits in place.
+The service-role-only `personalize_demo_workspace` function confirms the original Auth emails and ownership of all 20 demo employees. It updates profiles, department assignments and only demonstrably untouched seed comments in one transaction. Maintenance edits receive a distinct audit source and stay out of the manager’s recent-activity list. Normal seeding skips review records that already exist. The separate administrator reset command replaces the seeded review dataset and requires its own explicit confirmation. [Safe update procedure](SETUP_AND_DEPLOYMENT.md#update-an-existing-demo-workspace)
+
+## Presentation and performance
+
+The public sample and seeder share the fictional roster. Employee portraits map to stable staff codes, and the manager portrait uses a stored key. The app serves local circular SVGs with reserved dimensions and a generic illustrated fallback. Loading keeps navigation visible on manager routes while contextual skeletons fill in the requested layout. The login entrance and initial dashboard motion use small CSS transitions and respect the system’s reduced-motion setting.
+
+Date labels and greetings use `en-IN` and Asia/Kolkata. The selected month remains a date-only value, and database timestamps remain UTC instants. Server components keep private credentials and report generation outside the browser. Independent roster, score and activity queries run together, and the review editor and detailed charts load on demand.
+
+### 9 December 2026 measurements
+
+The same local production-mode dashboard route was measured with Lighthouse 13.7.0 on one machine. Each score is a single lab observation.
+
+| Measurement | Baseline | Personalised build |
+| --- | ---: | ---: |
+| Mobile performance | 93 | 92 |
+| Desktop performance | 100 | 100 |
+| Mobile largest contentful paint | 2.8 s | 3.1 s |
+| Desktop largest contentful paint | 0.3 s | 0.3 s |
+| Dashboard accessibility, both profiles | 100 | 100 |
+
+The final desktop sign-in accessibility score was 100. Layout shift stayed below 0.001 on both dashboard profiles. Mobile LCP is above the 2.5-second target in this lab run.
 
 ## Reports
 

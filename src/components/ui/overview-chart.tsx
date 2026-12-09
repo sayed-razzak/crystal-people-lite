@@ -6,8 +6,9 @@ const height = 156;
 const inset = 5;
 
 export function OverviewChart({ data }: Pick<ChartProps, "data">) {
-  const values = data.flatMap((row) => dimensions.flatMap(({ key }) => row[key] == null ? [] : [row[key]]));
-  if (!values.length) return <div className="chart-empty">No recorded scores for this period.</div>;
+  if (!data.some((row) => dimensions.some(({ key }) => row[key] != null))) {
+    return <div className="chart-empty">No recorded scores for this period.</div>;
+  }
 
   const ticks = [5, 4, 3, 2, 1];
   const x = (index: number) => inset + index * (width - 2 * inset) / Math.max(1, data.length - 1);

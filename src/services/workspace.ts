@@ -42,9 +42,12 @@ export async function reportReviews(db: Database, month: string) {
 }
 
 export async function recentActivity(db: Database) {
-  const { data, error } = await db.from("review_audit_logs")
+  const query = () => db.from("review_audit_logs")
     .select(`review_id,action,created_at,review:monthly_reviews!inner(${scoreColumns})`)
     .order("created_at", { ascending: false }).limit(6);
+  // Older workspaces can still show activity while the additive migration is pending.
+  let { data, error } = await query().eq("source", "workspace");
+  if (error?.code === "42703") ({ data, error } = await query());
   if (error) throw new AppError(503, "ACTIVITY_UNAVAILABLE", "Could not load review activity.");
   return data as unknown as (ReviewActivity & { review: ReviewScore })[];
 }

@@ -15,8 +15,8 @@ export async function POST(request: Request) {
     if (input.feature !== "insights" && profile.role !== "manager") {
       throw new AppError(403, "FORBIDDEN", "Only managers can use this AI action.");
     }
+    if (input.feature === "copilot") return ok(await runCopilot(db, profile, input, request.signal));
     const employees = await listEmployees(db);
-    if (input.feature === "copilot") return ok(await runCopilot(db, profile, employees, input.question, input.month));
     if (input.feature === "insights") {
       const employee = profile.role === "employee" && !input.employeeId
         ? employees.find(({ profile_id }) => profile_id === profile.id)

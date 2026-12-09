@@ -15,6 +15,7 @@ import { EmployeeProfileCard } from "./employee-profile-card";
 import { ReviewSuccess } from "./review-success";
 
 type Draft = Partial<Scores> & { comment: string };
+type SaveConfirmation = { previousVersion: string | undefined; viewRequested: boolean };
 
 export function ReviewWorkspace({ base, employees, employee, month, latest, existing, previous, sample }: {
   base: string; employees: Employee[]; employee?: Employee; month: string; latest: string;
@@ -23,7 +24,20 @@ export function ReviewWorkspace({ base, employees, employee, month, latest, exis
   const router = useRouter();
   const [chosen, setChosen] = useState(employee?.id ?? "");
   const [chosenMonth, setChosenMonth] = useState(month.slice(0, 7));
+  const [committed, setCommitted] = useState<SaveConfirmation | null>(null);
   const createHref = `${base}/reviews?month=${month.slice(0, 7)}`;
+  const version = existing?.updated_at;
+  // Keep the confirmation visible while the requested saved version is on its way.
+  const confirmation = committed?.viewRequested && version !== committed.previousVersion ? null : committed;
+  function refreshAfterSave() {
+    setCommitted({ previousVersion: version, viewRequested: false });
+    router.refresh();
+  }
+  function viewReview() {
+    if (!committed) return;
+    if (committed.viewRequested) router.refresh();
+    setCommitted({ ...committed, viewRequested: true });
+  }
   return <>
     <PageHeading title="Monthly reviews" description="Review performance, write constructive feedback, and keep a record of progress." />
     <form className="card review-selector" onSubmit={(event) => {
@@ -39,14 +53,15 @@ export function ReviewWorkspace({ base, employees, employee, month, latest, exis
       <Button variant="outline" type="submit">Open review</Button>
     </form>
     {!employee ? <section className="card"><Empty title="Select an employee to start">Choose a team member and review month above. Any saved review opens in view mode.</Empty></section>
-      : <ReviewEditor key={employee.id + month + (existing?.updated_at ?? "")} {...{ base, createHref, employee, month, existing, previous, sample }} />}
+      : <ReviewEditor key={employee.id + month + (version ?? "")} {...{ base, createHref, employee, month, existing, previous, sample, confirmation, viewReview }}
+        onSaved={refreshAfterSave} />}
   </>;
 }
 
-function ReviewEditor({ base, createHref, employee, month, existing, previous, sample }: {
+function ReviewEditor({ base, createHref, employee, month, existing, previous, sample, confirmation, onSaved, viewReview }: {
   base: string; createHref: string; employee: Employee; month: string; existing?: Review; previous?: Review; sample: boolean;
+  confirmation: SaveConfirmation | null; onSaved: () => void; viewReview: () => void;
 }) {
-  const router = useRouter();
   const [editing, setEditing] = useState(!existing);
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState<"coach" | "auditor" | "">("");
@@ -56,7 +71,6 @@ function ReviewEditor({ base, createHref, employee, month, existing, previous, s
   const [error, setError] = useState("");
   const [aiError, setAiError] = useState("");
   const [suggestionApplied, setSuggestionApplied] = useState(false);
-  const [committed, setCommitted] = useState<{ id: string } | null>(null);
   const dirty = useRef(false);
   const draftRevision = useRef(0);
   function invalidateSuggestions() {
@@ -73,7 +87,7 @@ function ReviewEditor({ base, createHref, employee, month, existing, previous, s
   const commentField = register("comment");
   const parsedScores = scoresSchema.safeParse(fields);
   const score = parsedScores.success ? overall(parsedScores.data) : null;
-  const writable = editing && (employee.is_active || !!existing) && !committed;
+  const writable = editing && (employee.is_active || !!existing) && !confirmation;
 
   useEffect(() => {
     dirty.current = editing && formState.isDirty;
@@ -108,11 +122,11 @@ function ReviewEditor({ base, createHref, employee, month, existing, previous, s
     setBusy(true);
     try {
       const path = existing ? `/api/reviews/${existing.id}` : "/api/reviews";
-      const response = await requestJson<{ id: string }>(path, existing ? { ...result.data, version: existing.updated_at } : result.data, existing ? "PATCH" : "POST");
+      await requestJson<{ id: string }>(path, existing ? { ...result.data, version: existing.updated_at } : result.data, existing ? "PATCH" : "POST");
       reset(values);
       dirty.current = false;
-      setCommitted(response);
       setEditing(false);
+      onSaved();
     } catch (issue) { setError(feedbackMessage(issue)); }
     finally { setBusy(false); }
   }
@@ -145,14 +159,14 @@ function ReviewEditor({ base, createHref, employee, month, existing, previous, s
 
   return <>
     <EmployeeProfileCard employee={employee} compact>
-      <Badge tone={existing || committed ? "green" : employee.is_active ? "blue" : "neutral"}>
-        {monthLabel(month)} · {committed ? "Saved" : existing ? editing ? "Editing review" : "Recorded review" : employee.is_active ? "Pending review" : "Inactive"}
+      <Badge tone={existing || confirmation ? "green" : employee.is_active ? "blue" : "neutral"}>
+        {monthLabel(month)} · {confirmation ? "Saved" : existing ? editing ? "Editing review" : "Recorded review" : employee.is_active ? "Pending review" : "Inactive"}
       </Badge>
-      {existing && !editing && !sample && !committed && <Button variant="outline" onClick={() => setEditing(true)}><Pencil size={15} /> Edit review</Button>}
+      {existing && !editing && !sample && !confirmation && <Button variant="outline" onClick={() => setEditing(true)}><Pencil size={15} /> Edit review</Button>}
     </EmployeeProfileCard>
     {sample && <Notice>Try the rating controls in this read-only sample, or <Link href="/login">sign in</Link> to save a review and use AI.</Notice>}
-    {committed && <ReviewSuccess employeeName={employee.full_name} month={month} edited={!!existing}
-      newReviewHref={createHref} overviewHref={`${base}/dashboard?month=${month.slice(0, 7)}`} viewReview={() => router.refresh()} />}
+    {confirmation && <ReviewSuccess employeeName={employee.full_name} month={month} edited={confirmation.previousVersion !== undefined}
+      newReviewHref={createHref} overviewHref={`${base}/dashboard?month=${month.slice(0, 7)}`} viewReview={viewReview} />}
     <div className="review-grid">
       <form className="review-form" onSubmit={(event) => void handleSubmit(save)(event)}>
         <section className="card form-card">

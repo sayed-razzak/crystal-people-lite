@@ -66,18 +66,18 @@ export function Directory({ base, employees, reviews, month, latest, initialStat
         <div className="directory-table table-scroll"><table><thead><tr><th>Employee</th><th>Department</th><th>Review status</th><th>Latest score</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
           {visible.map((employee) => {
             const { detail, action, badge, review, score } = cells(employee);
-            return <tr key={employee.id}><td><div className="table-person"><ProfileAvatar employeeCode={employee.employee_code} /><div><Link href={detail}>{employee.full_name}</Link><small>{employee.employee_code} · {employee.designation}</small></div></div></td>
+            return <tr key={employee.id}><td><div className="table-person"><ProfileAvatar employeeCode={employee.employee_code} /><div><Link href={detail} prefetch={false}>{employee.full_name}</Link><small>{employee.employee_code} · {employee.designation}</small></div></div></td>
               <td><DepartmentLabel department={employee.department} /></td><td>{badge}</td><td>{score}</td>
-              <td>{(employee.is_active || review) && <Link className="row-action" href={action}>{review ? "View review" : "Start review"} <ChevronRight size={14} /></Link>}</td></tr>;
+              <td>{(employee.is_active || review) && <Link className="row-action" href={action} prefetch={false}>{review ? "View review" : "Start review"} <ChevronRight size={14} /></Link>}</td></tr>;
           })}
         </tbody></table></div>
         <ul className="directory-mobile">{visible.map((employee) => {
           const { detail, action, badge, review, score } = cells(employee);
           return <li key={employee.id}>
-            <div className="table-person"><ProfileAvatar employeeCode={employee.employee_code} size={40} /><div><Link href={detail}>{employee.full_name}</Link><small>{employee.employee_code} · {employee.designation}</small></div></div>
+            <div className="table-person"><ProfileAvatar employeeCode={employee.employee_code} size={40} /><div><Link href={detail} prefetch={false}>{employee.full_name}</Link><small>{employee.employee_code} · {employee.designation}</small></div></div>
             <DepartmentLabel department={employee.department} />
             <div className="mobile-row">{badge}<span>Latest score <strong>{score}</strong></span></div>
-            {(employee.is_active || review) && <Link className="row-action" href={action}>{review ? "View review" : "Start review"} <ChevronRight size={14} /></Link>}
+            {(employee.is_active || review) && <Link className="row-action" href={action} prefetch={false}>{review ? "View review" : "Start review"} <ChevronRight size={14} /></Link>}
           </li>;
         })}</ul>
       </> : <Empty icon={Search} title="No matching employees"

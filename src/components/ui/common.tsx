@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, CircleAlert, CircleCheck, ClipboardList, Info, type LucideIcon } from "lucide-react";
+import { artworkUrl } from "@/lib/artwork";
 
 export function CrystalLogo({ size, className, alt = "Crystal" }: { size: number; className?: string; alt?: string }) {
-  return <Image src="/crystal-logo.webp" alt={alt} width={size} height={size} className={className} unoptimized />;
+  return <Image src={artworkUrl("/crystal-logo.webp")} alt={alt} width={size} height={size} className={className} unoptimized />;
 }
 
 export function Brand() {

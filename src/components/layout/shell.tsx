@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Dialog, DropdownMenu } from "radix-ui";
 import { ArrowLeftRight, ChartNoAxesCombined, ChevronDown, ClipboardCheck, Clock3, FlaskConical, House, LayoutDashboard, LogIn, LogOut, Menu, Sparkles, UsersRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,6 @@ export function Shell({ profile, employeeCode, sample = false, children }: {
   const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const pathname = usePathname();
-  const router = useRouter();
   const manager = profile.role === "manager";
   const base = sample ? "/sample" : manager ? "/manager" : "/employee";
   const home = `${base}/${!manager && sample ? "employee" : "dashboard"}`;
@@ -42,8 +41,7 @@ export function Shell({ profile, employeeCode, sample = false, children }: {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "sign-out" }),
       });
       if (!response.ok) throw new Error();
-      router.replace("/login");
-      router.refresh();
+      window.location.replace("/login");
     } catch {
       setSignOutError(true);
       setSigningOut(false);

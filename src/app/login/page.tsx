@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { redirect } from "next/navigation";
+import { artworkUrl } from "@/lib/artwork";
 import { Brand } from "@/components/ui/common";
 import { EntranceMotion } from "@/components/ui/entrance-motion";
-import { LoginForm } from "@/components/login-form";
+import { DemoSignIn } from "@/components/demo-sign-in";
 import { session, workspaceHome } from "@/lib/auth";
 import { databaseConfig } from "@/lib/supabase";
 
@@ -18,13 +19,13 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="login-story">
         <p className="login-headline">Empowering the people behind <em>every delivery.</em></p>
         <p>Monthly reviews and practical feedback for cold-chain operations teams.</p>
-        <Image className="login-illustration" src="/cold-chain-operations.svg" alt="" width={656} height={322} unoptimized />
+        <Image className="login-illustration" src={artworkUrl("/cold-chain-operations.svg")} alt="" width={656} height={322} unoptimized />
       </div>
       <span className="login-footer">Crystal Group hiring assessment prototype · Fictional demo data</span>
     </section>
     <section className="login-main">
       <div className="login-mobile-brand"><Brand /><p className="login-mobile-note">Crystal Group hiring assessment prototype</p></div>
-      <LoginForm configured={!!databaseConfig()} expired={(await searchParams).reason === "session"} />
+      <DemoSignIn configured={!!databaseConfig()} expired={(await searchParams).reason === "session"} />
     </section>
     <EntranceMotion scope="sign-in" />
   </main>;

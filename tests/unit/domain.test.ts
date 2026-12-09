@@ -90,7 +90,10 @@ describe("exports", () => {
     const snapshot = sheetSnapshot(sample.employees, monthly, month, "2026-12-10T12:00:00Z");
     expect(snapshot.count).toBe(15);
     expect(snapshot.tabs.map((tab) => tab.title)).toEqual(["Monthly Reviews", "Department Summary", "Review Progress"]);
-    expect(snapshot.tabs[2].rows[1]).toEqual(["2026-12", 20, 15, 5, 0.75, "2026-12-10T12:00:00Z"]);
+    expect(snapshot.tabs[0].rows[0][3]).toBe("Designation");
+    expect(snapshot.tabs[0].rows[1].at(-1)).toMatch(/, \d\d:\d\d (AM|PM) IST$/);
+    expect(snapshot.tabs[2].rows[1]).toEqual(["2026-12", 20, 15, 5, 0.75, "10 Dec 2026, 05:30 PM IST"]);
+    expect(snapshot.tabs[2].rows.slice(4).map((row) => row[4]).filter((status) => status === "Pending")).toHaveLength(5);
     expect(rawCell("=IMPORTDATA(\"example\")")).toEqual({ userEnteredValue: { stringValue: '=IMPORTDATA("example")' } });
     expect(rawCell(4)).toEqual({ userEnteredValue: { numberValue: 4 } });
     expect(reviewRows(sample.employees.filter(({ department }) => department === demoDepartments.finance), monthly)).toHaveLength(2);

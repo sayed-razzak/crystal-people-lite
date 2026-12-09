@@ -41,14 +41,14 @@ export function SheetsPanel({ month, href, last, sample }: { month: string; href
   }
   return <Popover.Root>
     <Popover.Trigger asChild>
-      <Button variant="outline"><Sheet size={17} aria-hidden="true" /> Google Sheets <ChevronDown size={14} aria-hidden="true" /></Button>
+      <Button variant="outline"><Sheet size={17} className="sheets-icon" aria-hidden="true" /> Google Sheets <ChevronDown size={14} aria-hidden="true" /></Button>
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Content className="card form-card sheets-panel" align="end" sideOffset={8} collisionPadding={12} aria-label="Google Sheets">
-        <div className="section-header"><div><h2>Google Sheets</h2><p>Replace the three reporting tabs with a snapshot of the selected month across your team.</p></div><Badge tone={href ? "green" : "neutral"}>{href ? "Configured" : sample ? "Sample workspace" : "Setup required"}</Badge></div>
-        <p className="muted">{href ? synced ? <>Last exported {monthLabel(synced.report_month)} · {synced.records_synced} reviews · <time dateTime={synced.created_at}>{dateTimeLabel(synced.created_at)}</time></> : "No successful synchronisation recorded yet." : sample ? "Sign in to a configured workspace to synchronise reports." : "CSV exports are available while the spreadsheet connection is set up."}</p>
-        {href && <div className="inline-actions"><Button variant="outline" onClick={() => void synchronize()} disabled={busy}><RefreshCw size={16} className={busy ? "spin" : ""} />{busy ? "Syncing…" : "Sync to Google Sheets"}</Button>
-          <Button asChild variant="ghost"><a href={href} target="_blank" rel="noreferrer">Open spreadsheet <ExternalLink size={15} /></a></Button></div>}
+        <div className="section-header"><div><h2>Google Sheets</h2><p>Refresh the three reporting tabs for the selected month across your team.</p></div><Badge tone={href ? "green" : "neutral"}>{href ? "Configured" : sample ? "Sample workspace" : "Setup required"}</Badge></div>
+        <p className="muted">{href ? synced ? <>Last synced <time dateTime={synced.created_at}>{dateTimeLabel(synced.created_at)}</time> · {monthLabel(synced.report_month)} · {synced.records_synced} {synced.records_synced === 1 ? "review" : "reviews"}</> : "No successful synchronisation recorded yet." : sample ? "Sign in to a configured workspace to synchronise reports." : "CSV exports are available while the spreadsheet connection is set up."}</p>
+        {href && <div className="inline-actions"><Button variant="outline" onClick={() => void synchronize()} disabled={busy}><RefreshCw size={16} className={busy ? "spin" : ""} aria-hidden="true" />{busy ? "Syncing…" : "Sync to Google Sheets"}</Button>
+          <Button asChild variant="ghost"><a href={href} target="_blank" rel="noreferrer">Open Spreadsheet <ExternalLink size={15} aria-hidden="true" /></a></Button></div>}
         {message && <Notice tone="success">{message}</Notice>}
         {error && <Notice tone="error"><strong>Unable to synchronise your report</strong><p>{error}</p></Notice>}
       </Popover.Content>

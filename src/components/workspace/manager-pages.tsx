@@ -68,5 +68,5 @@ export async function ManagerPages({ segments, search, profile, db }: {
     : null]);
   const inputDepartment = typeof search.department === "string" ? search.department : "";
   const department = employees.some((employee) => employee.department === inputDepartment) ? inputDepartment : "";
-  return <Suspense><Analytics {...{ employees, reviews, month, latest, department, sample }} sheetHref={config ? config.href : undefined} lastSync={log?.data ?? undefined} /></Suspense>;
+  return <Suspense><Analytics {...{ employees, reviews, month, latest, department, sample }} sheetHref={config ? "/api/reports/sheets" : undefined} lastSync={log?.data ?? undefined} /></Suspense>;
 }

@@ -1,6 +1,6 @@
 # Crystal People refinement and verification
 
-December 8, 2026. This report records pre-release verification of the refined application using fictional data. The checks read the live report and exercised ordinary sign-in and AI budgets. Review submission and spreadsheet replacement used isolated fixtures.
+December 8, 2026. This report records pre-release verification using fictional data. The checks read the live report and exercised sign-in and AI budgets. Review submission and spreadsheet replacement used isolated fixtures. [Current setup and release guide](SETUP_AND_DEPLOYMENT.md) · [Current AI design](AI_DESIGN.md)
 
 ## A. Initial audit
 
@@ -17,11 +17,11 @@ Baseline lint, type checking, 14 Vitest tests and the production build passed. T
 
 ## B. Improvements
 
-- Login puts the two demo roles before email/password sign-in and explains the monthly operations review. Desktop and mobile retain the light theme, keyboard navigation and reduced-motion styles.
+- Login offers the two one-click demo roles and a secondary read-only preview. Desktop and mobile retain the light theme, keyboard navigation and reduced-motion styles.
 - Directory scores show the recording month. The selected reporting period follows the manager to the employee timeline, review and insights. Charts use the same 1–5 scale, preserve missing periods and expose exact values. The average states how many completed reviews contributed.
 - The editor identifies the person, role, month and review status. Its comparison table labels the prior rating, current rating and change. Changing the comment or a rating invalidates pending AI feedback. The seed preserves all 20 identities, six departments, seven months and five pending reviews in the sample month. Fictional observations and next steps now progress across cycles.
-- The Coach requests observable evidence when a draft lacks specifics. The Auditor reproduces original evidence text and verifies the score. Insights use up to three actual dated reviews. Copilot uses a single model call for routing, then the server formats numbers and source links from authorized data.
-- Sheets displays the exported month, record count and UTC timestamp. The transport tests cover fresh tabs, repeated exports, a changed review, an empty historical snapshot and a rejected write. Personal JSON responses request private, no-store caching. JSON write handlers check the request media type.
+- The Coach requested observable evidence when a draft lacked specifics. The Auditor reproduced original evidence text and verified the score. Insights used up to three actual dated reviews. At the time, Copilot used a single routing call and formatted numbers and source links on the server.
+- Sheets displays the exported month, record count and IST timestamp. Transport tests cover a direct worksheet link, formatted tabs, bounded repeat exports and rejected writes. Personal JSON responses request private, no-store caching. JSON write handlers check the request media type.
 - The dashboard loads the editor on the review screen. Shared formatting helpers can run without loading Zod in the dashboard. No runtime dependency was added.
 
 ## C. Verification
@@ -85,8 +85,8 @@ The [AI casebook](AI_EVALUATION.md) gives exact inputs and distinguishes model o
 
 1. Open the local read-only dashboard and review the [three-minute walkthrough](ASSESSMENT.md). Existing live seed rows keep their original narratives. Running the normal seed on a fresh workspace uses the revised comments. No migration or data reset is required for this code release.
 2. If local Gemini fallback is wanted, confirm the Google AI Studio project is on the free plan with billing disabled, then set `GEMINI_FREE_PLAN=true` in the ignored local environment and restart. Groq and Sheets were already configured. Provider plan flags are administrator confirmations. [Groq rate limits](https://console.groq.com/docs/rate-limits) · [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing)
-3. When ready to publish, create a branch in the existing private repository, review `git status`, commit the application, tests, screenshots and documentation, and push that branch. Open a pull request and wait for CI. No repository, environment or deployment changes were made remotely during refinement.
-4. Verify the Vercel preview with its configured Supabase project. For write checks, use an isolated fictional workspace and designate a private test spreadsheet. Submit a pending review, verify it as the corresponding employee, then sync twice and compare the row count and timestamps. After the manager AI budget renews, verify the Coach, Auditor and Copilot via normal requests. Merge and promote after approving the preview, then check both demo logins on the production alias.
+3. Follow the release procedure for the public repository and connected Vercel project. [GitHub and Vercel setup](SETUP_AND_DEPLOYMENT.md#4-github-and-vercel)
+4. Use an isolated fictional workspace and a dedicated test workbook for review creation and repeat export checks. Use the evaluation casebook for manual AI checks when provider quota is available. [AI evaluation casebook](AI_EVALUATION.md)
 
 ## H. Limitations and evaluator handoff
 

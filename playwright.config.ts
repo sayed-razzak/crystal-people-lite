@@ -9,7 +9,10 @@ export default defineConfig({
   timeout: 45000,
   use: {
     baseURL: app, browserName: "chromium", trace: "retain-on-failure",
-    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE },
+    launchOptions: {
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
+      ignoreDefaultArgs: ["--disable-back-forward-cache"],
+    },
   },
   webServer: [
     { command: "node --import tsx tests/support/supabase-fixture.ts", url: fixture + "/health", timeout: 30000 },

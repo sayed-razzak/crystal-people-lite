@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, LoaderCircle, Send, Sparkles, Trash2, X } from "lucide-react";
 import { Dialog } from "radix-ui";
@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { MonthSelect } from "@/components/layout/filters";
 import { feedbackMessage, requestJson } from "@/lib/client-api";
 import { monthLabel } from "@/lib/domain";
-import type { CopilotResult } from "@/lib/ai/schemas";
+import { copilotConversation } from "@/lib/ai/copilot-context";
+import type { CopilotRequest, CopilotResult } from "@/lib/ai/schemas";
 
 const questions = [
   "Who hasn’t been reviewed this month?",
@@ -27,27 +28,39 @@ export function Copilot({ month, latest, sample, floating = false }: { month: st
   const log = useRef<HTMLDivElement>(null);
   const base = sample ? "/sample" : "/manager";
 
-  useEffect(() => () => abort.current?.abort(), []);
-  useEffect(() => {
-    if (floating && open && turns.length && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [floating, open, turns]);
-
-  function clear() {
+  const clear = useCallback(() => {
     abort.current?.abort();
     abort.current = null;
     setBusy(false);
     setTurns([]);
-  }
+  }, []);
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) {
+        clear();
+        setQuestion("");
+      }
+    }
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      abort.current?.abort();
+    };
+  }, [clear]);
+  useEffect(() => {
+    if (floating && open && turns.length && log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [floating, open, turns]);
 
   async function send(text: string) {
     const prompt = text.trim();
-    if (!prompt || busy || sample) return;
-    setTurns((current) => [...current, { question: prompt }]);
-    setQuestion(""); setBusy(true);
+    if (!prompt || abort.current || sample) return;
     const controller = new AbortController();
     abort.current = controller;
+    const body: CopilotRequest = { feature: "copilot", question: prompt, month, conversation: copilotConversation(turns) };
+    setTurns((current) => [...current, { question: prompt }]);
+    setQuestion(""); setBusy(true);
     try {
-      const result = await requestJson<CopilotResult>("/api/ai", { feature: "copilot", question: prompt, month }, "POST",
+      const result = await requestJson<CopilotResult>("/api/ai", body, "POST",
         AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]));
       if (!controller.signal.aborted) setTurns((current) => [...current.slice(0, -1), { question: prompt, result }]);
     } catch (issue) {

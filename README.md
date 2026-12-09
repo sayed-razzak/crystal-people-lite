@@ -6,7 +6,7 @@ Crystal People gives a cold-chain operations manager one place to record monthly
 
 ## Try the demo
 
-Choose **Explore as Manager** to see the team’s review progress, or **Explore as Employee** to see a personal performance timeline. Registration is unnecessary when demo sign-in is configured. The read-only sample opens directly. The hosted site reflects the latest deployed revision. [Hosted sign-in](https://crystal-people-lite-indol.vercel.app/login) · [Read-only sample](https://crystal-people-lite-indol.vercel.app/sample/dashboard) · [Three-minute walkthrough](docs/ASSESSMENT.md)
+Choose **Explore as Manager** to see team review progress, or **Explore as Employee** to see a personal performance timeline. Both cards sign in through Supabase using server-side demo credentials. **Preview read-only workspace** opens a fictional sample when sign-in is unavailable. The hosted demo follows the latest Vercel deployment. [Hosted sign-in](https://crystal-people-lite-indol.vercel.app/login) · [Read-only sample](https://crystal-people-lite-indol.vercel.app/sample/dashboard) · [Three-minute walkthrough](docs/ASSESSMENT.md)
 
 The personalised workspace uses **Rajesh Malhotra**, Operations Manager, and **Aarav Sharma**, Operations Executive (CP-001), for the two demo roles. Review examples cover dispatch, inventory, refrigeration maintenance, billing and other work relevant to the assessment. The roster and reporting structure are fictional. [Crystal Group’s public service overview](https://www.crystalgroup.in/)
 
@@ -24,9 +24,20 @@ The screenshots come from the revised app running against a local fictional-data
 | --- | --- |
 | Manager | Open filtered lists from the overview, search by employee or department, rate output quality, attendance and teamwork, and submit or edit written feedback. |
 | Employee | Read personal reviews, compare rating trends and revisit recorded manager feedback. |
-| AI assistance | Feedback Coach proposes clearer wording. Consistency Auditor flags possible contradictions. Performance Insights summarises recorded scores, and Copilot answers scoped questions about reviewed records. All AI suggestions require human judgement. |
-| Reporting | Export a filtered CSV or replace the selected month’s snapshot in three Google Sheets tabs. Supabase stores the official records, and repeated syncs replace values instead of appending duplicates. |
+| AI assistance | Feedback Coach proposes clearer wording. Consistency Auditor flags possible contradictions. Performance Insights summarises personal ratings. Copilot answers follow-up questions about team performance and links to source records. All AI suggestions require human judgement. |
+| Reporting | Export a filtered CSV or refresh the selected month’s report tables in Google Sheets. **Open Spreadsheet** goes to Monthly Reviews. Sheets shows employee designations, department averages, review statuses and timestamps in IST. |
 | Interface | Local SVG portraits, India-time greetings, native keyboard-accessible rating controls, responsive layouts and motion that follows system preferences. |
+
+## Try a Copilot conversation
+
+Choose **AI Copilot** or **Ask Copilot** in the manager workspace. Choose a report month with recorded reviews and try these questions in the same conversation.
+
+1. Which department had the highest average teamwork score this month?
+2. Who had the highest teamwork score in that department?
+3. Show their recorded scores over the last three months.
+4. What should they work on next?
+
+The server calculates scores, trends and review counts from the manager’s authorized records. Copilot labels feedback interpretation and proposed actions separately. Context uses up to three recent turns in the current session. Review periods are monthly, and qualitative analysis uses up to eight matching reviews. [AI design](docs/AI_DESIGN.md) · [Evaluation examples](docs/AI_EVALUATION.md#crystal-ai-copilot)
 
 ## Architecture and data
 
@@ -43,6 +54,8 @@ flowchart LR
 Next.js and TypeScript power the routes and server rendering. React, Tailwind CSS, Radix UI and Lucide provide the interface. React Hook Form and Zod validate review inputs. Recharts and SVG render trends. The AI SDK calls configured providers from the server.
 
 `profiles` links Supabase Auth identities to roles and display details. `employees` links staff codes, `departments` and managers. `monthly_reviews` enforces one review per employee and month. PostgreSQL Row Level Security limits records to each user’s scope, and `review_audit_logs` and `report_sync_logs` distinguish review edits from export activity. [Technical details](docs/TECHNICAL.md) · [AI design and evaluation](docs/AI_DESIGN.md)
+
+Google Sheets refreshes only the recognised report tables. A database cooldown limits overlapping syncs, and repeat exports update the same cells. Select a past month to export its history from Supabase. For hiring evaluators, use link-only **Viewer** access on the dedicated fictional workbook. [Spreadsheet setup and sharing](docs/SETUP_AND_DEPLOYMENT.md#3-google-sheets)
 
 ## Set up locally
 
@@ -67,6 +80,21 @@ With default settings, visit the read-only sample at `http://localhost:3000/samp
 
 Keep private credentials in ignored local files or Vercel environment variables. The Supabase publishable key is intended for the data API and relies on RLS. The administrator key is used only for maintenance.
 
+## Performance and caching
+
+The avatars, company and loading logo, favicon, and login illustration use URLs versioned from the artwork's contents. The current version is cached for one year with `immutable`. Unversioned URLs and older version values are cached for seven days. A change to the artwork generates a new URL at build time. Next.js retains its built-in caching for hashed CSS, JavaScript, and fonts. Vercel serves the public assets through its CDN. [Next.js cache headers](https://nextjs.org/docs/app/api-reference/config/next-config-js/headers#cache-control) · [Vercel cache headers](https://vercel.com/docs/caching/cache-control-headers)
+
+Authenticated pages, sign-in and sign-out responses, AI, CSV, and Sheets responses use `private, no-store`. Supabase reads are scoped to the current request and user, and Sheets sync reads fresh authorized review records. Saving a review refreshes the workspace's router cache. Sign-out returns to the login page with a full navigation.
+
+Local Chrome production builds with fictional data, using the median of three repeat visits to the employee directory per viewport:
+
+| Viewport | Artwork requests | Artwork transferred | Background route requests | DOMContentLoaded |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop (1440 px) | 23 → 0 | 6,900 → 0 bytes | 28 → 4 | 74 → 48 ms |
+| Mobile (390 px) | 13 → 0 | 3,900 → 0 bytes | 7 → 0 | 64 → 32 ms |
+
+Normal refresh reused cached artwork in the same test. Hard refresh fetched artwork again. These timings describe local builds.
+
 ## Verify
 
 ```sh
@@ -80,7 +108,7 @@ npm run test:e2e
 
 Tests run the SQL migrations in local PostgreSQL via PGlite and browser flows against an isolated Supabase HTTP fixture. Provider and spreadsheet response handling have integration tests with simulated services. Live AI and Sheets require configured accounts and free-tier capacity. [AI evaluation cases](docs/AI_EVALUATION.md)
 
-The 9 December 2026 build passed lint, type checking, 46 unit and integration cases, 14 Chrome cases and the production build. Browser checks covered eight viewport widths from 320 to 1920 pixels. The revised local app also verified both Supabase demo logins, a manager CSV download and one live Groq employee insight. A read-only Google Sheets check confirmed the three export tabs. Sheets writes used a simulated transport during this verification, and Gemini fallback was inactive in the local configuration.
+Browser checks cover eight viewport widths from 320 to 1920 pixels, both demo roles, role switching, review persistence and reporting access. The Sheets integration tests check repeated exports, range boundaries and formatting. The setup guide describes checks using a configured workbook and a signed-out browser.
 
 The prototype has shared fictional accounts and a small AI request budget. Historical reports use the current roster. Production use would warrant individual sign-in, historical assignments, a configurable review cycle and broader accessibility testing.
 

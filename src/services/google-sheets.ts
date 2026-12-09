@@ -1,7 +1,8 @@
 import "server-only";
 import { JWT } from "google-auth-library";
 import { z } from "zod";
-import { rawCell, sheetSnapshot } from "./report-data";
+import { monthlyReviewsTitle, sheetSnapshot, type Cell, type SheetReport } from "./report-data";
+import { scoreRuleChanges, styledRows } from "./sheet-formatting";
 import type { Employee, Review } from "@/lib/domain";
 
 export function sheetsConfig(managerId: string) {
@@ -9,15 +10,37 @@ export function sheetsConfig(managerId: string) {
   const email = process.env.GOOGLE_SHEETS_CLIENT_EMAIL;
   const key = process.env.GOOGLE_SHEETS_PRIVATE_KEY?.replaceAll("\\n", "\n");
   if (!id || !/^[\w-]+$/.test(id) || !email || !key || process.env.GOOGLE_SHEETS_MANAGER_ID !== managerId) return null;
-  return { id, email, key, href: `https://docs.google.com/spreadsheets/d/${id}/edit` };
+  return { id, email, key };
 }
 
-const metadata = z.object({ sheets: z.array(z.object({ properties: z.object({
-  sheetId: z.number().int(), title: z.string(),
-  gridProperties: z.object({ rowCount: z.number(), columnCount: z.number() }).optional(),
-}) })) });
+type Config = NonNullable<ReturnType<typeof sheetsConfig>>;
 
-export async function syncToGoogleSheets(config: NonNullable<ReturnType<typeof sheetsConfig>>, employees: Employee[], reviews: Review[], month: string) {
+const sheetProperties = z.object({
+  sheetId: z.number().int().nonnegative(), title: z.string(),
+  gridProperties: z.object({ rowCount: z.number(), columnCount: z.number(), frozenRowCount: z.number().optional() }).optional(),
+});
+const metadata = z.object({ sheets: z.array(z.object({
+  properties: sheetProperties,
+  conditionalFormats: z.array(z.object({ booleanRule: z.object({ condition: z.object({
+    values: z.array(z.object({ userEnteredValue: z.string().optional() })).optional(),
+  }).optional() }).optional() })).default([]),
+})) });
+
+const cellData = z.object({
+  userEnteredValue: z.object({ stringValue: z.string().optional(), formulaValue: z.string().optional() }).passthrough().optional(),
+  note: z.string().optional(),
+  dataValidation: z.unknown().optional(),
+});
+const gridData = z.object({ sheets: z.array(z.object({
+  properties: z.object({ sheetId: z.number() }),
+  data: z.array(z.object({ rowData: z.array(z.object({ values: z.array(cellData).default([]) })).default([]) })).default([]),
+})) });
+type ExistingCell = z.infer<typeof cellData>;
+type ExistingSheet = z.infer<typeof metadata>["sheets"][number];
+
+export class ReportRangeConflict extends Error {}
+
+async function connect(config: Config) {
   const auth = new JWT({
     email: config.email, key: config.key, scopes: ["https://www.googleapis.com/auth/spreadsheets"],
     transporterOptions: { timeout: 7500, retry: false },
@@ -26,45 +49,119 @@ export async function syncToGoogleSheets(config: NonNullable<ReturnType<typeof s
   if (!token.token) throw new Error("Google access is unavailable");
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${config.id}`;
   const headers = { Authorization: `Bearer ${token.token}`, "Content-Type": "application/json" };
-  const response = await fetch(url + "?fields=sheets.properties(sheetId,title,gridProperties)", { headers, signal: AbortSignal.timeout(6500) });
+  const signal = AbortSignal.timeout(30000);
+  return (path: string, init?: RequestInit) => fetch(url + path, { ...init, headers, signal, cache: "no-store" });
+}
+
+async function workbook(request: Awaited<ReturnType<typeof connect>>) {
+  const response = await request("?fields=sheets(properties(sheetId,title,gridProperties),conditionalFormats)");
   if (!response.ok) throw new Error("Google spreadsheet is unavailable");
-  const { sheets } = metadata.parse(await response.json());
+  return metadata.parse(await response.json());
+}
+
+export async function monthlyReviewsUrl(config: Config) {
+  const { sheets } = await workbook(await connect(config));
+  const monthly = sheets.find(({ properties }) => properties.title === monthlyReviewsTitle);
+  return monthly ? `https://docs.google.com/spreadsheets/d/${config.id}/edit#gid=${monthly.properties.sheetId}` : null;
+}
+
+async function reportGrids(request: Awaited<ReturnType<typeof connect>>, tabs: SheetReport[], existing: Map<string, ExistingSheet>) {
+  const params = new URLSearchParams({ fields: "sheets(properties(sheetId),data(rowData(values(userEnteredValue,note,dataValidation))))" });
+  for (const tab of tabs) {
+    const sheet = existing.get(tab.title);
+    if (!sheet) continue;
+    const columns = Math.min(tab.widths.length, sheet.properties.gridProperties?.columnCount ?? tab.widths.length);
+    params.append("ranges", `'${tab.title}'!A1:${String.fromCharCode(64 + columns)}`);
+  }
+  if (!params.has("ranges")) return new Map<number, ExistingCell[][]>();
+  const response = await request(`?${params}`);
+  if (!response.ok) throw new Error("Google spreadsheet ranges are unavailable");
+  const { sheets } = gridData.parse(await response.json());
+  return new Map(sheets.map((sheet) => [sheet.properties.sheetId, sheet.data[0]?.rowData.map(({ values }) => values) ?? []]));
+}
+
+function matchesHeader(row: ExistingCell[] | undefined, header: Cell[]) {
+  return header.every((value, column) => value === row?.[column]?.userEnteredValue?.stringValue);
+}
+
+function reportEnd(rows: ExistingCell[][], start: number, monthColumn: number) {
+  const period = rows[start]?.[monthColumn]?.userEnteredValue?.stringValue;
+  if (!period || !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return start;
+  let end = start;
+  while (rows[end]?.[0]?.userEnteredValue?.stringValue && rows[end]?.[monthColumn]?.userEnteredValue?.stringValue === period) end++;
+  return end;
+}
+
+function hasContent(cell: ExistingCell) {
+  return !!(cell.userEnteredValue || cell.note || cell.dataValidation);
+}
+
+function previousReport(tab: SheetReport, rows: ExistingCell[][]) {
+  const header = tab.rows[0];
+  const legacy = header.filter((value) => value !== "Designation");
+  const recognized = [header, legacy].find((candidate) => matchesHeader(rows[0], candidate));
+  if (!recognized) return { height: 0, width: 0 };
+  const width = recognized.length;
+  const detail = tab.detailHeader;
+  if (detail === undefined) return { width, height: reportEnd(rows, 1, recognized.indexOf("Review Month")) };
+  if (matchesHeader(rows[detail], tab.rows[detail]) && !rows[detail - 1]?.some(hasContent)) {
+    return { width, height: reportEnd(rows, detail + 1, tab.rows[detail].indexOf("Review Month")) };
+  }
+  return { width, height: Math.min(2, reportEnd(rows, 1, 0)) };
+}
+
+function verifyReportRange(tab: SheetReport, grid: ExistingCell[][], previous: ReturnType<typeof previousReport>) {
+  const height = Math.max(previous.height, tab.rows.length);
+  for (const [rowIndex, row] of grid.slice(0, height).entries()) {
+    for (const [column, cell] of row.entries()) {
+      const owned = rowIndex < previous.height && column < previous.width;
+      const target = rowIndex < tab.rows.length && column < tab.widths.length;
+      const structured = cell.userEnteredValue?.formulaValue || cell.dataValidation;
+      if ((target && !owned && hasContent(cell)) || ((target || owned) && structured)) {
+        throw new ReportRangeConflict(`Unrelated cells overlap the ${tab.title} report. Move them outside the report table and try again.`);
+      }
+    }
+  }
+}
+
+export async function syncToGoogleSheets(config: Config, employees: Employee[], reviews: Review[], month: string) {
+  const request = await connect(config);
+  const { sheets } = await workbook(request);
+  const existing = new Map(sheets.map((sheet) => [sheet.properties.title, sheet]));
   const usedIds = new Set(sheets.map(({ properties }) => properties.sheetId));
   const syncedAt = new Date().toISOString();
   const { count, tabs } = sheetSnapshot(employees, reviews, month, syncedAt);
-  const requests = tabs.flatMap(({ title, rows, widths }, index) => {
-    const sheet = sheets.find(({ properties }) => properties.title === title)?.properties;
+  const grids = await reportGrids(request, tabs, existing);
+  const fields = "userEnteredValue,userEnteredFormat";
+  const requests = tabs.flatMap((tab, index) => {
+    const { title, rows, widths } = tab;
+    const current = existing.get(title);
+    const sheet = current?.properties;
     let sheetId = sheet?.sheetId ?? 7101 + index;
     if (!sheet) while (usedIds.has(sheetId)) sheetId++;
     usedIds.add(sheetId);
+    const grid = grids.get(sheetId);
+    if (sheet && !grid) throw new Error("Google did not return a report grid");
+    const previous = previousReport(tab, grid ?? []);
+    verifyReportRange(tab, grid ?? [], previous);
     const properties = { sheetId, title, gridProperties: {
-      frozenRowCount: 1, rowCount: Math.max(rows.length + 5, sheet?.gridProperties?.rowCount ?? 100),
+      frozenRowCount: Math.max(1, sheet?.gridProperties?.frozenRowCount ?? 0),
+      rowCount: Math.max(rows.length + 5, sheet?.gridProperties?.rowCount ?? 100),
       columnCount: Math.max(widths.length, sheet?.gridProperties?.columnCount ?? widths.length),
     } };
-    const formats = index === 0
-      ? [{ start: 7, end: 8, type: "NUMBER", pattern: "0.00" }]
-      : [...(index === 1 ? [{ start: 6, end: 10, type: "NUMBER", pattern: "0.00" }] : []),
-        { start: index === 1 ? 5 : 4, end: index === 1 ? 6 : 5, type: "PERCENT", pattern: "0%" }];
+    const range = { sheetId, startRowIndex: 0, endRowIndex: rows.length, startColumnIndex: 0, endColumnIndex: widths.length };
+    const stale = { ...range, startRowIndex: rows.length, endRowIndex: previous.height, endColumnIndex: previous.width };
     return [
-      sheet ? { updateSheetProperties: { properties, fields: "gridProperties" } } : { addSheet: { properties } },
-      // A full managed range clears stale values and writes the new snapshot atomically.
-      { updateCells: { range: { sheetId, startColumnIndex: 0, endColumnIndex: widths.length },
-        rows: rows.map((row) => ({ values: row.map(rawCell) })), fields: "userEnteredValue" } },
-      { repeatCell: { range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: widths.length },
-        cell: { userEnteredFormat: { backgroundColor: { red: 0.88, green: 0.93, blue: 0.99 }, textFormat: { bold: true } } },
-        fields: "userEnteredFormat(backgroundColor,textFormat)" } },
+      sheet ? { updateSheetProperties: { properties, fields: "gridProperties.rowCount,gridProperties.columnCount,gridProperties.frozenRowCount" } } : { addSheet: { properties } },
+      { updateCells: { range, rows: styledRows(tab), fields } },
+      ...(previous.height > rows.length ? [{ updateCells: { range: stale, fields } }] : []),
       ...widths.map((pixelSize, column) => ({ updateDimensionProperties: {
         range: { sheetId, dimension: "COLUMNS", startIndex: column, endIndex: column + 1 }, properties: { pixelSize }, fields: "pixelSize",
       } })),
-      ...formats.map(({ start, end, type, pattern }) => ({ repeatCell: {
-        range: { sheetId, startRowIndex: 1, startColumnIndex: start, endColumnIndex: end },
-        cell: { userEnteredFormat: { numberFormat: { type, pattern } } }, fields: "userEnteredFormat.numberFormat",
-      } })),
+      ...scoreRuleChanges(tab, sheetId, current?.conditionalFormats ?? []),
     ];
   });
-  const updated = await fetch(url + ":batchUpdate", {
-    method: "POST", headers, body: JSON.stringify({ requests }), signal: AbortSignal.timeout(10000),
-  });
+  const updated = await request(":batchUpdate", { method: "POST", body: JSON.stringify({ requests }) });
   if (!updated.ok) throw new Error("Google rejected the spreadsheet update");
   return { count, syncedAt };
 }

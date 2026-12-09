@@ -95,7 +95,8 @@ it("rejects unauthorized review writes, forged actors, invalid scores and invali
 it("limits sync claims and audit reads to the correct manager", async () => {
   const claim = (tx: Transaction) => tx.query<{ allowed: boolean }>("select public.claim_sheets_sync() as allowed");
   expect((await asIdentity(firstEmployee, claim)).rows[0].allowed).toBe(false);
-  expect((await asIdentity(manager, claim)).rows[0].allowed).toBe(true);
+  const concurrent = await Promise.all([asIdentity(manager, claim), asIdentity(manager, claim)]);
+  expect(concurrent.filter(({ rows }) => rows[0].allowed)).toHaveLength(1);
   expect((await asIdentity(secondManager, claim)).rows[0].allowed).toBe(false);
   await expect(asIdentity(firstEmployee, (tx) => tx.query("insert into report_sync_logs(report_month,status,records_synced) values ($1,'success',1)", [month]))).rejects.toMatchObject({ code: "42501" });
   await expect(asIdentity(manager, (tx) => tx.query("select public.reset_demo_reviews($1, array[]::uuid[], '[]')", [manager]))).rejects.toMatchObject({ code: "42501" });

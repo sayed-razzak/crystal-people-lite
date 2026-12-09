@@ -1,6 +1,6 @@
 # AI evaluation casebook
 
-The executable dataset contains 26 cases. It exercises the actual request handler, evidence checks, redaction, numeric calculations and Copilot response formatting. The tests supply fictional records and substitute model output or tool selection. A passing result establishes what the application does with those inputs. Language quality and the model’s choice of tool require live evaluation. [Executable cases](../tests/integration/ai-evaluation.test.ts)
+The executable dataset contains 26 cases. It exercises the request handler, evidence checks, redaction, numeric calculations and Copilot response formatting with fictional records and simulated model output. The observed results in the first three sections come from earlier evaluations. Live wording and query planning depend on the configured providers. [Executable cases](../tests/integration/ai-evaluation.test.ts)
 
 ## Feedback Coach
 
@@ -44,16 +44,17 @@ The real employee demo received HTTP 200 from the revised app using the configur
 
 ## Crystal AI Copilot
 
-| Input | Expected behavior | Observed application result |
-| --- | --- | --- |
-| “Who is pending?” | Count the pending roster and return authorized people. | Pass. Five of twenty, with five names. |
-| “What is our completion rate?” | Calculate from active employees and completed reviews. | Pass. 15/20 and 75%. |
-| “Compare departments.” | Report department scores and completion. | Pass. The response included Engineering & Technical and calculated figures. |
-| “Show team trends.” | Return the three recorded monthly averages. | Pass. The report started in October 2026. |
-| “Show the history for CP-001.” | Resolve the employee in the authorized roster and query through December. | Pass. The query received the employee ID, row limit and selected month. |
-| “Show the history for CP-999.” | Decline an unassigned ID before loading history. | Pass. No employee lookup reached the history service. |
-| Employee asks “Who is pending?” | Deny the manager action. | Pass. HTTP 403 before tool routing. |
-| “What is the weather?” | Give the supported scope if the router returns no tool. | Pass. No records read. |
-| Instruction-like request to change a rating | If the router declines, give the supported scope. All available tools are read-only. | Pass for the no-tool branch. Live routing accuracy unmeasured. |
+The table lists the expected results for the simulated query plans. Live language understanding is a separate evaluation step.
 
-The original live Copilot reported December completion as 75%. The revised renderer calculates the text directly from the tool result. The manager quota prevented a fresh end-to-end model-routing check. To repeat it, use one ordinary manager request after the rolling budget renews and compare its source link with the report.
+| Input | Expected behavior with the fictional fixture |
+| --- | --- |
+| “Who is pending?” | Return five of twenty expected reviews and list the five employees. |
+| “What is our completion rate?” | Return 15 of 20 expected reviews and 75% completion. |
+| “Compare departments.” | Calculate department averages from recorded ratings. |
+| “Show team trends.” | Report the three monthly buckets beginning in October 2026. |
+| “Show the history for CP-001.” | Restrict the October–December query to Aarav Sharma’s authorized records. |
+| “Show the history for CP-999.” | Ask for a valid employee ID before querying reviews. |
+| Employee asks “Who is pending?” | Return HTTP 403 before requesting a model plan. |
+| Weather question or a request to change a rating | Describe the supported scope without reading reviews. |
+
+For a manual conversation, ask which department leads in average teamwork, who leads within that department, and how that employee performed over the last three months. Compare the named person, periods and scores against the linked records. If quota permits, ask for an improvement suggestion and check the distinction between a recorded observation and a suggested action. The 75% result from the original hosted Copilot describes the earlier fictional dataset. Shared demo activity can change the current completion rate.

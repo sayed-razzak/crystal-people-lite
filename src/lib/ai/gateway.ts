@@ -26,21 +26,37 @@ function freeModels(): LanguageModel[] {
   return models;
 }
 
-export async function aiRequestWithBudget<T>(db: Database, run: (model: LanguageModel) => Promise<T>) {
+export async function budgetedAi(db: Database) {
   const models = freeModels();
   if (!models.length) throw unavailable();
   const { data, error } = await db.rpc("claim_ai_budget");
   if (error) throw unavailable();
   if (!data) throw new AppError(429, "AI_LIMIT", "The AI request limit has been reached. Try again later.");
-  try { return await withFallback(models, run); }
-  catch { throw unavailable(); }
+  let preferred = models[0];
+  return async function runWithFallback<T>(run: (model: LanguageModel) => Promise<T>) {
+    const ordered = [preferred, ...models.filter((model) => model !== preferred)];
+    try {
+      return await withFallback(ordered, async (model) => {
+        const result = await run(model);
+        preferred = model;
+        return result;
+      });
+    } catch { throw unavailable(); }
+  };
 }
 
-export async function generateStructured<T>(model: LanguageModel, schema: z.ZodType<T>, system: string, source: unknown, temperature?: number) {
+export async function aiRequestWithBudget<T>(db: Database, run: (model: LanguageModel) => Promise<T>) {
+  return (await budgetedAi(db))(run);
+}
+
+export async function generateStructured<T>(model: LanguageModel, schema: z.ZodType<T>, system: string, source: unknown, temperature?: number,
+  options?: { abortSignal: AbortSignal; providerOptions: { groq: { structuredOutputs: false } } }) {
+  options?.abortSignal.throwIfAborted();
   const result = await generateText({
     model, system: `${system}\nRespond with a JSON object that matches this schema: ${JSON.stringify(z.toJSONSchema(schema))}`,
     prompt: JSON.stringify(source), output: Output.object({ schema }),
     temperature, maxRetries: 0, maxOutputTokens: 1200, abortSignal: AbortSignal.timeout(8500),
+    ...options,
   });
   return schema.parse(result.output);
 }

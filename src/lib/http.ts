@@ -16,7 +16,7 @@ export function failResponse(error: unknown) {
   return failResponse(new AppError(503, "SERVICE_UNAVAILABLE", "The service is temporarily unavailable. Try again shortly."));
 }
 
-export const ok = <T,>(data: T) => Response.json({ success: true, data }, { headers: { "Cache-Control": "private, no-store" } });
+export const ok = <T,>(data: T, status = 200) => Response.json({ success: true, data }, { status, headers: { "Cache-Control": "private, no-store" } });
 
 export async function jsonBody(request: Request, limit = 16384): Promise<unknown> {
   const origin = request.headers.get("origin");

@@ -5,7 +5,7 @@ flowchart LR
   Browser["Manager or employee browser"] --> Next["Next.js pages and API routes"]
   Next --> Auth["Supabase Auth"]
   Next --> Database["Supabase PostgreSQL with RLS"]
-  Next --> AI["AI gateway"]
+  Next --> AI["Server-side AI SDK"]
   AI --> Groq["Groq"]
   AI --> Gemini["Gemini fallback"]
   Next --> Sheets["Google Sheets API"]
@@ -49,11 +49,15 @@ The same local production-mode dashboard route was measured with Lighthouse 13.7
 
 The final desktop sign-in accessibility score was 100. Layout shift stayed below 0.001 on both dashboard profiles. Mobile LCP is above the 2.5-second target in this lab run.
 
+## Copilot reads
+
+The manager’s question becomes a validated plan for employee filters, monthly periods, metrics and comparisons. Only the application executes the scoped Supabase reads and calculates the results. The plan can request interpretation of a small sample of matching feedback. The server links the answer to authorized records and checks excerpts against the review version it read. [AI design and limits](AI_DESIGN.md)
+
 ## Reports
 
 Capabilities are bound to the authenticated manager’s roster. Completion uses active employees and counts missing reviews as pending. Averages use recorded scores only. The overall employee score is the arithmetic mean of the three ratings and is calculated at read time. The review-month calendar follows Asia/Kolkata.
 
-CSV respects department and month filters, escapes special characters, and neutralizes formula prefixes. The Sheets action exports the selected month across the manager’s team. The service account has the spreadsheet scope and access to one manager-bound destination. A single batch updates the three fixed tabs, replaces old cell values and preserves cells outside the managed columns. Strings use the Sheets API’s typed string representation. Google accepts the batch as one operation. The app records sync status separately, so a reporting failure cannot remove reviews.
+CSV respects department and month filters, escapes special characters, and neutralizes formula prefixes. The Sheets action reads the selected month across the manager’s team through Supabase. The service account writes to one manager-bound workbook. A single batch updates the three report tables inside their existing bounds and any verified empty cells needed for expansion. It clears stale rows only within the previously recognised table. Strings use typed text cells, and scores and percentages use numeric cells with spreadsheet formatting. Review dates and the sync timestamp display in IST. The app records sync status separately from the review data.
 
 Sync logs are operational records. The authenticated manager role can append a status record for its own account through the Data API, so treat a log entry as status information and verify the sheet directly for an external audit. The spreadsheet destination itself is set by the deployment configuration.
 
@@ -66,6 +70,7 @@ Sync logs are operational records. The authenticated manager role can append a s
 | `PATCH /api/reviews/:id` | Manager | Update a review with its current version |
 | `POST /api/ai` | Feature-specific | Request structured AI assistance |
 | `GET /api/reports/csv` | Manager | Export filtered review records |
+| `GET /api/reports/sheets` | Configured manager | Open the Monthly Reviews worksheet by its current ID |
 | `POST /api/reports/sheets` | Configured manager | Refresh the monthly reporting snapshot |
 
 Mutations use bounded JSON bodies with origin checks. Error responses carry a stable code and a user-facing message. The sample has its own generated data path, exposes no authenticated records and never writes to Supabase.

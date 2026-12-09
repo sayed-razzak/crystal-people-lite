@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readdir } from "node:fs/promises";
 import { currentMonth, monthLabel, shiftMonth } from "../../src/lib/domain";
 import { makeSampleData } from "../../src/lib/sample";
 
@@ -30,7 +31,7 @@ test("overview cards show the employee lists behind their counts", async ({ page
 test("manager can ask Copilot from the dashboard at a mobile width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 720 });
   await page.goto("/login");
-  await expect(page.locator(".login-mobile-brand img")).toHaveAttribute("src", /\/crystal-logo\.webp$/);
+  await expect(page.locator(".login-mobile-brand img")).toHaveAttribute("src", /\/crystal-logo\.webp\?v=[a-f0-9]{16}$/);
   await page.getByRole("button", { name: "Explore as Manager" }).click();
   const month = shiftMonth(currentMonth(), -1);
   await page.getByLabel("Review month").selectOption(month);
@@ -62,10 +63,14 @@ test("manager submits and edits a review that the employee can read after refres
   const month = currentMonth();
   const { employees } = makeSampleData(month);
   await page.goto("/");
-  await page.getByLabel("Email address").fill("incorrect@crystalpeople.example");
-  await page.getByLabel("Password", { exact: true }).fill("invalid-password");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Check your email and password" })).toBeVisible();
+  await expect(page.getByLabel("Email address")).toHaveCount(0);
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
+  await page.route("**/api/auth", (route) => route.fulfill({ status: 503, json: {
+    success: false, error: { code: "DEMO_UNAVAILABLE", message: "Demo sign-in is temporarily unavailable." },
+  } }), { times: 1 });
+  await page.getByRole("button", { name: "Explore as Manager" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Demo sign-in is temporarily unavailable" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Preview read-only workspace" })).toHaveAttribute("href", "/sample/dashboard");
   await page.getByRole("button", { name: "Explore as Manager" }).click();
   await expect(page.getByRole("heading", { name: "Team overview" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Good .*Rajesh/ })).toBeVisible();
@@ -98,10 +103,18 @@ test("manager submits and edits a review that the employee can read after refres
   await expect(page.getByRole("button", { name: "Improve feedback" })).toBeEnabled();
   await expect(page.getByText(staleSuggestion)).toHaveCount(0);
   await feedback.fill(comment);
+  const submitted = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/api/reviews"));
   await page.getByRole("button", { name: "Submit review" }).click();
+  const savedResponse = await submitted;
+  expect(savedResponse.status()).toBe(201);
+  expect(savedResponse.headers()["cache-control"]).toContain("no-store");
   await expect(page.getByRole("status")).toContainText("Review submitted successfully");
   await expect(page.getByRole("region", { name: "Review submitted successfully" })).toBeFocused();
   await page.getByRole("link", { name: "Return to dashboard" }).click();
+  await expect(page.getByRole("heading", { name: "Reviews completed" }).locator("..").locator("..")).toContainText("16");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/manager\/reviews\?/);
+  await page.goBack();
   await expect(page.getByRole("heading", { name: "Reviews completed" }).locator("..").locator("..")).toContainText("16");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Reviews completed" }).locator("..").locator("..")).toContainText("16");
@@ -113,9 +126,27 @@ test("manager submits and edits a review that the employee can read after refres
   await page.getByRole("button", { name: "Edit review" }).click();
   const edited = comment + " Use the shared count log.";
   await page.getByRole("textbox", { name: "Manager feedback" }).fill(edited);
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("status")).toContainText("Review updated successfully");
-  await page.getByRole("button", { name: "View saved review" }).click();
+  const pendingRefresh = Promise.withResolvers<void>();
+  const reviewUrl = (url: URL) => url.pathname === "/manager/reviews" && url.searchParams.get("employee") === employees[0].id;
+  const refreshStarted = Promise.withResolvers<void>();
+  await page.route(reviewUrl, async (route) => {
+    const headers = route.request().headers();
+    if (headers.rsc === "1" && !headers["next-router-prefetch"]) {
+      refreshStarted.resolve();
+      await pendingRefresh.promise;
+    }
+    await route.fallback();
+  });
+  try {
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await refreshStarted.promise;
+    await expect(page.getByRole("status")).toContainText("Review updated successfully");
+    await page.getByRole("button", { name: "View saved review" }).click();
+    await expect(page.getByRole("status")).toContainText("Review updated successfully");
+    await expect(page.getByRole("button", { name: "Edit review" })).toHaveCount(0);
+  } finally {
+    pendingRefresh.resolve();
+  }
   await expect(page.getByRole("button", { name: "Edit review" })).toBeVisible();
   await expect(page.getByText(edited, { exact: true })).toBeVisible();
   await page.goto("/manager/analytics");
@@ -161,7 +192,7 @@ test("portraits match across profiles and directory filters work with reduced mo
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/sample/dashboard");
   await expect(page.getByRole("heading", { name: /Good .*Rajesh/ })).toBeVisible();
-  await expect(page.locator(".desktop-sidebar .profile-avatar")).toHaveAttribute("src", /\/avatars\/rajesh-malhotra\.svg$/);
+  await expect(page.locator(".desktop-sidebar .profile-avatar")).toHaveAttribute("src", /\/avatars\/rajesh-malhotra\.svg\?v=[a-f0-9]{16}$/);
   expect(await page.locator(".cycle-card").evaluate((node) => getComputedStyle(node).animationName)).toBe("none");
   await page.getByRole("link", { name: "Employees", exact: true }).click();
   const filter = page.getByRole("combobox", { name: "Department", exact: true });
@@ -169,14 +200,14 @@ test("portraits match across profiles and directory filters work with reduced mo
   await filter.selectOption("Operations & Supply Chain");
   await expect(page.getByText("6 of 20 employees")).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: "Aarav Sharma" });
-  await expect(row.locator(".profile-avatar")).toHaveAttribute("src", /\/avatars\/aarav-sharma\.svg$/);
+  await expect(row.locator(".profile-avatar")).toHaveAttribute("src", /\/avatars\/aarav-sharma\.svg\?v=[a-f0-9]{16}$/);
   await page.getByRole("textbox", { name: "Search employees" }).fill("No matching staff");
   await expect(page.getByRole("heading", { name: "No matching employees" })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByText("20 of 20 employees")).toBeVisible();
   await row.getByRole("link", { name: "Aarav Sharma" }).click();
   const portrait = page.locator(".employee-banner .profile-avatar");
-  await expect(portrait).toHaveAttribute("src", /\/avatars\/aarav-sharma\.svg$/);
+  await expect(portrait).toHaveAttribute("src", /\/avatars\/aarav-sharma\.svg\?v=[a-f0-9]{16}$/);
   await expect.poll(() => portrait.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 });
 
@@ -202,12 +233,76 @@ test("the branded loader is visible during sign-in and clears when the workspace
   try {
     await page.getByRole("button", { name: "Explore as Manager" }).click();
     await expect(loader).toBeVisible();
+    await expect(loader.locator(".loader-mark img")).toHaveAttribute("src", /^\/crystal-logo\.webp\?v=[a-f0-9]{16}$/);
     await expect(loader.getByText("Better feedback. Stronger teams.")).toBeVisible();
   } finally {
     auth.resolve();
   }
   await expect(page).toHaveURL(/\/manager\/dashboard/);
   await expect(loader).toHaveCount(0);
+});
+
+test("the signed-out sample cannot submit reviews, run AI, or access Sheets", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("link", { name: "Preview read-only workspace" }).click();
+  await expect(page).toHaveURL(/\/sample\/dashboard/);
+  const responses = await Promise.all([
+    page.request.post("/api/reviews", { data: {} }),
+    page.request.post("/api/ai", { data: { feature: "copilot", question: "How many reviews are complete?" } }),
+    page.request.post("/api/reports/sheets", { data: { month: currentMonth() } }),
+    page.request.get("/api/reports/sheets", { maxRedirects: 0 }),
+  ]);
+  expect(responses.map((response) => response.status())).toEqual([401, 401, 401, 401]);
+});
+
+test("only verified artwork URLs with the current fingerprint are immutable", async ({ page }) => {
+  await page.goto("/login");
+  const source = await page.locator(".login-mobile-brand img").getAttribute("src");
+  const version = new URL(source!, page.url()).searchParams.get("v");
+  expect(version).toMatch(/^[a-f0-9]{16}$/);
+  const portraits = (await readdir("public/avatars", { withFileTypes: true }))
+    .filter((file) => file.isFile() && /^[a-z-]+\.svg$/.test(file.name)).map((file) => `/avatars/${file.name}`);
+  const files = ["/crystal-logo.webp", "/crystal.svg", "/cold-chain-operations.svg", ...portraits];
+  const assets = await Promise.all(files.map((file) => page.request.get(`${file}?v=${version}`)));
+  for (const [i, asset] of assets.entries()) {
+    expect(asset.ok(), files[i]).toBe(true);
+    expect(asset.headers()["cache-control"], files[i]).toBe("public, max-age=31536000, immutable");
+  }
+  for (const path of ["/crystal-logo.webp", "/crystal-logo.webp?v=previous-build", `/crystal-logo.webp?v=${version}x`]) {
+    expect((await page.request.get(path)).headers()["cache-control"]).toBe("public, max-age=604800, must-revalidate");
+  }
+  const unknown = await page.request.get(`/avatars/nonexistent.svg?v=${version}`);
+  expect(unknown.status()).toBe(404);
+  expect(unknown.headers()["cache-control"] ?? "").not.toContain("immutable");
+});
+
+test("private page history is guarded through sign-out and a different role", async ({ page }) => {
+  await page.goto("/login");
+  const signIn = page.waitForResponse((response) => response.url().endsWith("/api/auth") && response.request().method() === "POST");
+  await page.getByRole("button", { name: "Explore as Manager" }).click();
+  expect((await signIn).headers()["cache-control"]).toBe("private, no-store");
+  await expect(page).toHaveURL(/\/manager\/dashboard/);
+  const directory = await page.goto("/manager/employees");
+  const privateCache = /\bprivate\b.*\bno-store\b/;
+  expect(directory?.headers()["cache-control"]).toMatch(privateCache);
+  const details = page.waitForResponse((response) => new URL(response.url()).pathname === "/manager/employees/CP-002"
+    && response.request().headers().rsc === "1");
+  await page.getByRole("link", { name: "Priya Patel", exact: true }).click();
+  expect((await details).headers()["cache-control"]).toMatch(privateCache);
+  await expect(page).toHaveURL(/\/manager\/employees\/CP-002/);
+  const csv = await page.request.get(`/api/reports/csv?month=${currentMonth()}`);
+  expect(csv.ok()).toBe(true);
+  expect(csv.headers()["cache-control"]).toBe("private, no-store");
+
+  await signOut(page);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("heading", { name: "Team directory" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Explore as Employee" }).click();
+  await expect(page.getByRole("heading", { name: "My performance" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/employee\/dashboard/);
+  await expect(page.getByRole("heading", { name: "Team overview" })).toHaveCount(0);
 });
 
 for (const width of [320, 360, 390, 768, 1024, 1280, 1440, 1920]) {

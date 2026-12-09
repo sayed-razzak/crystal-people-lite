@@ -17,13 +17,26 @@ export async function listEmployees(db: Database) {
   })).sort((first, second) => first.full_name.localeCompare(second.full_name));
 }
 
-export async function reviewScores(db: Database, start?: string, end?: string): Promise<ReviewScore[]> {
-  let query = db.from("monthly_reviews").select(scoreColumns).order("review_month", { ascending: false }).order("id").limit(1000);
+export async function reviewScores(db: Database, start?: string, end?: string, employeeIds?: readonly string[]): Promise<ReviewScore[]> {
+  if (employeeIds?.length === 0) return [];
+  let query = db.from("monthly_reviews").select(scoreColumns, employeeIds ? { count: "exact" } : undefined)
+    .order("review_month", { ascending: false }).order("id").limit(1000);
   if (start) query = query.gte("review_month", start);
   if (end) query = query.lte("review_month", end);
-  const { data, error } = await query;
+  if (employeeIds) query = query.in("employee_id", employeeIds);
+  const { data, count, error } = await query;
   if (error) throw new AppError(503, "REVIEWS_UNAVAILABLE", "Could not load review scores.");
+  if (count !== null && count > data.length) {
+    throw new AppError(422, "REVIEW_SCOPE_TOO_LARGE", "Choose a shorter period or fewer employees to keep the calculation complete.");
+  }
   return data as unknown as ReviewScore[];
+}
+
+export async function reviewComments(db: Database, reviewIds: string[]) {
+  if (!reviewIds.length) return [];
+  const { data, error } = await db.from("monthly_reviews").select("id,comment,updated_at").in("id", reviewIds);
+  if (error) throw new AppError(503, "REVIEWS_UNAVAILABLE", "Could not load review feedback.");
+  return data as Pick<Review, "id" | "comment" | "updated_at">[];
 }
 
 export async function employeeHistory(db: Database, employeeId: string, limit = 120, throughMonth?: string) {

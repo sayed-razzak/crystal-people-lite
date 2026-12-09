@@ -1,16 +1,43 @@
 import { z } from "zod";
 import { monthSchema, scoresSchema } from "@/lib/review-validation";
+import { copilotContextTextLength, copilotConversationTurns } from "./copilot-context";
 
 const line = z.string().trim().min(1).max(400);
 const lines = z.array(line).max(4);
 const comment = z.string().trim().min(1).max(2000);
 const draft = z.object({ scores: scoresSchema, comment });
 
+export const copilotPeriods = z.array(z.strictObject({
+  from: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/),
+  through: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/),
+})).max(2);
+export const copilotMetrics = z.enum(["overall", "output_quality", "attendance", "teamwork"]);
+const focusLabels = z.array(z.string().trim().min(1).max(80)).max(6);
+const copilotFocus = z.object({
+  employeeCodes: z.array(z.string().regex(/^CP-\d{3}$/)).max(20),
+  departments: focusLabels,
+  designations: focusLabels,
+  periods: copilotPeriods,
+  metric: copilotMetrics,
+});
+export type CopilotFocus = z.infer<typeof copilotFocus>;
+
+const copilotConversation = z.object({
+  questions: z.array(z.string().trim().min(1).max(copilotContextTextLength)).max(copilotConversationTurns),
+  focus: copilotFocus.optional(),
+  clarification: z.string().trim().min(1).max(copilotContextTextLength).optional(),
+});
+const copilotRequest = z.object({
+  feature: z.literal("copilot"), question: z.string().trim().min(1).max(500), month: monthSchema,
+  conversation: copilotConversation.optional(),
+});
+export type CopilotRequest = z.infer<typeof copilotRequest>;
+
 export const aiRequest = z.discriminatedUnion("feature", [
   draft.extend({ feature: z.literal("coach") }),
   draft.extend({ feature: z.literal("auditor") }),
   z.object({ feature: z.literal("insights"), employeeId: z.uuid().optional(), month: monthSchema.optional() }),
-  z.object({ feature: z.literal("copilot"), question: z.string().trim().min(1).max(500), month: monthSchema }),
+  copilotRequest,
 ]);
 
 export const coachResult = z.object({ improvedFeedback: comment, suggestions: lines });
@@ -27,12 +54,15 @@ export const insightResult = z.object({
   summary: z.string().trim().min(1).max(650), strengths: lines,
   improvementAreas: lines, suggestedActions: z.array(line).min(2).max(3),
 });
-export const copilotResult = z.object({ answer: z.string().trim().min(1).max(1200), source: z.string() });
+export const copilotResult = z.object({
+  answer: z.string().trim().min(1), source: z.string(), focus: copilotFocus.optional(), clarification: z.boolean().optional(),
+  employees: z.array(z.object({ name: z.string(), code: z.string() })).max(20).optional(),
+});
 
 export type CoachResult = z.infer<typeof coachResult>;
 export type AuditResult = z.infer<typeof auditResult>;
 export type InsightResult = z.infer<typeof insightResult>;
-export type CopilotResult = z.infer<typeof copilotResult> & { employees?: { name: string; code: string }[] };
+export type CopilotResult = z.infer<typeof copilotResult>;
 
 function findAuditEvidence(comment: string, evidence: string, score: number) {
   const formatted = /^Score:\s*([1-5])\s*\.?\s*Comment:\s*([\s\S]+)$/i.exec(evidence);

@@ -21,7 +21,10 @@ export function Analytics({ employees, reviews, month, latest, department, sheet
     <PageHeading title="Analytics & reports" description="Track completion, compare departments, and export monthly records.">
       <MonthSelect value={month} latest={latest} />
       <DepartmentFilter departments={[...new Set(employees.map((employee) => employee.department))].sort()} value={department} />
-      <Button asChild variant="outline"><a href={csvHref} download><Download size={17} /> Download CSV</a></Button>
+      <div className="report-export-actions" role="group" aria-label="Report exports">
+        <Button asChild variant="outline"><a href={csvHref} download><Download size={17} /> Download CSV</a></Button>
+        <SheetsPanel key={month} month={month} href={sheetHref} last={lastSync} sample={sample} />
+      </div>
     </PageHeading>
     <div className="metrics-grid three">
       <Metric icon={ClipboardCheck} tone="green" label="Monthly completion" value={stats.total ? `${stats.percent}%` : "—"}>{stats.completed.length} of {stats.total} active employees reviewed</Metric>
@@ -43,6 +46,5 @@ export function Analytics({ employees, reviews, month, latest, department, sheet
           <td>{row.attendance?.toFixed(2) ?? "—"}</td><td>{row.teamwork?.toFixed(2) ?? "—"}</td><td>{row.average?.toFixed(2) ?? "—"}</td></tr>)}</tbody>
       </table></div>
     </section>
-    <SheetsPanel key={month} month={month} href={sheetHref} last={lastSync} sample={sample} />
   </>;
 }

@@ -277,6 +277,9 @@ tbody tr:hover { background: #fbfdff; }
 .comparison th { white-space: nowrap; }
 .comparison tbody th { color: var(--heading); font-weight: 600; }
 .directory .comparison { margin-top: 14px; }
+.page-heading:has(.report-export-actions) { flex-wrap: wrap; }
+.report-export-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.sheets-panel { z-index: 60; width: min(390px, calc(100vw - 24px)); max-height: var(--radix-popover-content-available-height); overflow: auto; box-shadow: 0 8px 25px #0f172a20; }
 .sheets-panel .inline-actions { margin-top: 10px; }
 .back-link + .page-heading { margin-top: 7px; }
 .insight-card h2 svg, .chat-answer > svg { color: var(--ai-accent); }
@@ -448,6 +451,10 @@ tbody tr:hover { background: #fbfdff; }
   .chat-log { min-height: 300px; padding: 14px; }
   .chat-prompts { grid-template-columns: minmax(0, 1fr); }
   .chat-form { padding: 9px; }
+}
+
+@media (max-width: 360px) {
+  .report-export-actions .button { gap: 6px; padding-inline: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

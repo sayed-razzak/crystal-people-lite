@@ -113,9 +113,17 @@ test("manager submits and edits a review that the employee can read after refres
   await page.getByRole("textbox", { name: "Manager feedback" }).fill(edited);
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toContainText("Review updated successfully");
-  const downloadPromise = page.waitForEvent("download");
   await page.goto("/manager/analytics");
-  await page.getByRole("link", { name: "Download CSV" }).click();
+  const exportActions = page.getByRole("group", { name: "Report exports" });
+  const sheetsButton = exportActions.getByRole("button", { name: "Google Sheets" });
+  await sheetsButton.click();
+  const sheets = page.getByRole("dialog", { name: "Google Sheets" });
+  await expect(sheets.getByText("Setup required")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheets).toHaveCount(0);
+  await expect(sheetsButton).toBeFocused();
+  const downloadPromise = page.waitForEvent("download");
+  await exportActions.getByRole("link", { name: "Download CSV" }).click();
   expect((await downloadPromise).suggestedFilename()).toBe(`crystal-people-reviews-${month.slice(0, 7)}.csv`);
 
   await signOut(page);
@@ -157,6 +165,19 @@ for (const width of [320, 360, 390, 768, 1024, 1280, 1440, 1920]) {
       await page.goto(path);
       await expect(page.locator("main").getByRole("heading", { level: 1 })).toBeVisible();
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: path }).toBeLessThanOrEqual(1);
+      if (width === 320 && path === "/sample/analytics") {
+        const exportActions = page.getByRole("group", { name: "Report exports" });
+        const csv = exportActions.getByRole("link", { name: "Download CSV" });
+        const sheetsButton = exportActions.getByRole("button", { name: "Google Sheets" });
+        await sheetsButton.click();
+        const sheets = page.getByRole("dialog", { name: "Google Sheets" });
+        await expect(sheets).toBeInViewport({ ratio: 0.99 });
+        await expect(sheets.getByText("Sample workspace")).toBeVisible();
+        await expect(sheets.getByRole("button", { name: "Sync to Google Sheets" })).toHaveCount(0);
+        const [csvBounds, sheetsBounds] = await Promise.all([csv.boundingBox(), sheetsButton.boundingBox()]);
+        if (!csvBounds || !sheetsBounds) throw new Error("Report export buttons must be visible");
+        expect(csvBounds.y).toBeCloseTo(sheetsBounds.y, 0);
+      }
       if (process.env.CAPTURE_SCREENSHOTS === "true" && path === "/sample/dashboard" && (width === 1440 || width === 390)) {
         await expect(page.getByText("View chart data")).toBeVisible();
         await page.screenshot({ path: `docs/screenshots/dashboard-${width}.png`, fullPage: width === 390, animations: "disabled" });
